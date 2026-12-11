@@ -618,7 +618,7 @@ pub fn request(
             let detail = if operation_id == "vehicle-telemetry" { DETAIL_FIELDS } else { "" };
             (LiveEndpoint::Gateway, "GetVehicleState", format!("query GetVehicleState($vehicleID: String!) {{ vehicleState(id: $vehicleID) {{ {STATE_FIELDS} {detail} }} }}"), json!({"vehicleID": vehicle}))
         }
-        "charging-history" | "account-charging-history" => (LiveEndpoint::Charging, "getCompletedSessionSummaries", HISTORY_QUERY.into(), json!({})),
+        "charging-history" | "account-charging-history" => (LiveEndpoint::Gateway, "getCompletedSessionSummaries", HISTORY_QUERY.into(), json!({})),
         "live-charging-session" => (LiveEndpoint::Charging, "getLiveSessionData", "query getLiveSessionData($vehicleId: ID!) { getLiveSessionData(vehicleId: $vehicleId) { chargerId locationId startTime timeElapsed currentCurrency currentPrice isFreeSession isRivianCharger current { value updatedAt } power { value updatedAt } soc { value updatedAt } timeRemaining { value updatedAt } totalChargedEnergy { value updatedAt } rangeAddedThisSession { value updatedAt } vehicleChargerState { value updatedAt } } }".into(), json!({"vehicleId": vehicle})),
         "charging-schedules" => (LiveEndpoint::Gateway, "getVehicleChargingSchedules", "query getVehicleChargingSchedules($vehicleId: String!) { getVehicle(id: $vehicleId) { id chargingSchedules { weekDays startTime duration location { latitude longitude } amperage enabled } } }".into(), json!({"vehicleId": vehicle})),
         "registered-wallboxes" => (LiveEndpoint::Charging, "getRegisteredWallboxes", "query getRegisteredWallboxes { getRegisteredWallboxes { wallboxId userId wifiId name linked latitude longitude chargingStatus power currentVoltage currentAmps softwareVersion model serialNumber maxAmps maxVoltage maxPower } }".into(), json!({})),
@@ -1366,6 +1366,34 @@ mod tests {
                 &garage()
             ),
             Err(NormalizeError::InvalidResponse)
+        );
+    }
+
+    #[test]
+    fn both_charging_history_reads_use_the_gateway() {
+        for (operation, variables) in [
+            (
+                "charging-history",
+                json!({"vehicle_id":"vehicle-1","limit":1}),
+            ),
+            ("account-charging-history", json!({})),
+        ] {
+            let read = request(operation, &variables, None).unwrap();
+            assert_eq!(
+                read.endpoint.url(),
+                "https://rivian.com/api/gql/gateway/graphql"
+            );
+            assert_eq!(read.operation_name, "getCompletedSessionSummaries");
+            assert_eq!(read.query, HISTORY_QUERY);
+            assert_eq!(read.variables, json!({}));
+        }
+        assert!(
+            admit_document(
+                "https://rivian.com/api/gql/chrg/user/graphql",
+                "getCompletedSessionSummaries",
+                HISTORY_QUERY,
+            )
+            .is_none()
         );
     }
 

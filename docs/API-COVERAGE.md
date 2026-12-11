@@ -68,10 +68,10 @@ reviewed Parallax read topics; it does not run through the HTTP executor.
 | `vehicle-state` | `GetVehicleState` | Gateway | Normalized owner readings with individual source times |
 | `charging-status` | `GetVehicleState` | Gateway | Charge, limit and state; unsupported power remains null |
 | `vehicle-location` | `GetVehicleState` | Gateway | Coordinates and source observation time |
-| `charging-history` | `getCompletedSessionSummaries` | Charging | Up to 100 sessions explicitly assigned to the selected vehicle |
+| `charging-history` | `getCompletedSessionSummaries` | Gateway | Up to 100 sessions explicitly assigned to the selected vehicle |
 | `vehicle-telemetry` | `GetVehicleState` | Gateway | Fixed detailed raw readings, including closures and status fields |
 | `live-charging-session` | `getLiveSessionData` | Charging | Available current-session measurements |
-| `account-charging-history` | `getCompletedSessionSummaries` | Charging | Account-wide sessions, including sessions without vehicle IDs |
+| `account-charging-history` | `getCompletedSessionSummaries` | Gateway | Account-wide sessions, including sessions without vehicle IDs |
 | `charging-schedules` | `getVehicleChargingSchedules` | Gateway | Existing schedules; no changes |
 | `registered-wallboxes` | `getRegisteredWallboxes` | Charging | Registered charger details and reported status |
 | `supported-features` | `SupportedFeatures` | Gateway | Feature flags for account vehicles |
