@@ -9237,7 +9237,7 @@
     },
     "charging-history": {
       "operation_name": "getCompletedSessionSummaries",
-      "endpoint": "https://rivian.com/api/gql/chrg/user/graphql",
+      "endpoint": "https://rivian.com/api/gql/gateway/graphql",
       "query": "query getCompletedSessionSummaries { getCompletedSessionSummaries { transactionId vehicleId vehicleName startInstant endInstant totalEnergyKwh rangeAddedKm chargerType currencyCode paidTotal city vendor isPublic isHomeCharger isRoamingNetwork meta { transactionIdGroupingKey dataSources } } }",
       "fingerprint_sha256": "d12687c8caedf6c1d2c04da671479da7da438394188a42135e26389e0af08830"
     },
@@ -9255,7 +9255,7 @@
     },
     "account-charging-history": {
       "operation_name": "getCompletedSessionSummaries",
-      "endpoint": "https://rivian.com/api/gql/chrg/user/graphql",
+      "endpoint": "https://rivian.com/api/gql/gateway/graphql",
       "query": "query getCompletedSessionSummaries { getCompletedSessionSummaries { transactionId vehicleId vehicleName startInstant endInstant totalEnergyKwh rangeAddedKm chargerType currencyCode paidTotal city vendor isPublic isHomeCharger isRoamingNetwork meta { transactionIdGroupingKey dataSources } } }",
       "fingerprint_sha256": "d12687c8caedf6c1d2c04da671479da7da438394188a42135e26389e0af08830"
     },

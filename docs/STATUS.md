@@ -75,6 +75,9 @@ for remembered sign-in/MFA resend, nullable readings, stream zero/age/vehicle
 guards, exact document admission, confirmed rename and account/session lifecycle;
 Close app also stopped the real native process. No real Rivian login was used.
 
+The completed-session history gateway route is covered by synthetic tests only;
+real-account and packaged Windows/macOS verification remain unrun for this change.
+
 Dependency scans reported zero Rust vulnerabilities/warnings and zero npm
 vulnerabilities after updating Rustls 0.23.45 to 0.23.46 for four advisories
 published on October 14. No ignore exception was used. See the exact

@@ -1752,6 +1752,56 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn charging_history_distinguishes_no_sessions_from_unavailable() {
+        let empty = json!({"data":{"getCompletedSessionSummaries":[]}});
+        let unavailable = || Reply {
+            status: StatusCode::NOT_FOUND,
+            body: json!({}),
+            gate: None,
+        };
+        let fake = new_fake(vec![
+            csrf().into(),
+            authenticated().into(),
+            account().into(),
+            empty.clone().into(),
+            empty.into(),
+            unavailable(),
+            unavailable(),
+        ])
+        .await;
+        fake.client
+            .login("owner@example.com", "password")
+            .await
+            .unwrap();
+        let reads = [
+            (
+                "charging-history",
+                json!({"vehicle_id":"vehicle-1"}),
+                "sessions",
+            ),
+            (
+                "account-charging-history",
+                json!({}),
+                "getCompletedSessionSummaries",
+            ),
+        ];
+        for (operation, variables, field) in &reads {
+            let reply = fake.client.execute(operation, variables).await.unwrap();
+            assert_eq!(reply["data"][field], json!([]));
+        }
+        for (operation, variables, _) in &reads {
+            let error = fake.client.execute(operation, variables).await.unwrap_err();
+            assert_eq!(error.code(), "upstream_unavailable");
+        }
+        let requests = fake.state.requests.lock().unwrap();
+        assert_eq!(requests.len(), 7);
+        for (_, body) in &requests[3..] {
+            assert_eq!(body["operationName"], "getCompletedSessionSummaries");
+            assert_eq!(body["variables"], json!({}));
+        }
+    }
+
+    #[tokio::test]
     async fn mfa_uses_v2_and_rejects_codes_without_disclosing_challenge() {
         let fake = new_fake(vec![csrf().into(), mfa().into(), json!({"data":{"loginWithOTPV2":{"__typename":"MobileLoginResponse","userSessionToken":"user-secret"}}}).into(), account().into()]).await;
         let status = fake
