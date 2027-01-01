@@ -518,14 +518,14 @@ fn service_errors_serialize_the_status_code_and_fixed_message_only() {
 
 #[test]
 fn in_process_request_bodies_are_strict_and_bounded() {
-    let login: requests::Login =
+    let login: requests::LoginRequest =
         requests::parse(json!({"email": "a@b.c", "password": "x"})).unwrap();
     assert!(!login.remember);
-    assert!(requests::parse::<requests::Empty>(json!({})).is_ok());
+    assert!(requests::parse::<requests::EmptyRequest>(json!({})).is_ok());
     for refused in [
-        requests::parse::<requests::Empty>(json!({"extra": 1})).err(),
-        requests::parse::<requests::Telemetry>(json!({"vehicle_id": 7})).err(),
-        requests::parse::<requests::Operation>(
+        requests::parse::<requests::EmptyRequest>(json!({"extra": 1})).err(),
+        requests::parse::<requests::TelemetryRequest>(json!({"vehicle_id": 7})).err(),
+        requests::parse::<requests::OperationRequest>(
             json!({"operation_id": "a", "variables": "v".repeat(requests::MAX_BODY_BYTES)}),
         )
         .err(),

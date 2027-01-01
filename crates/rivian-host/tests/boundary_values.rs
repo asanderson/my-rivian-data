@@ -188,5 +188,19 @@ async fn non_object_bodies_keep_the_desktop_rejection_text() {
             body.contains(&format!("expected struct {expected}")),
             "{path}: {body}"
         );
+        // An array reaches a different message, which also counts the fields.
+        if expected != "EmptyRequest" {
+            let response = send(&router, "POST", path, &credentials, "[]").await;
+            assert_eq!(
+                response.status(),
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "{path}"
+            );
+            let body = text(response).await;
+            assert!(
+                body.contains(&format!("expected struct {expected} with ")),
+                "{path}: {body}"
+            );
+        }
     }
 }

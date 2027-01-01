@@ -12,9 +12,8 @@ use axum::{
     routing::{get, post},
 };
 use rivian_app::requests::{
-    Confirmation as ConfirmationRequest, Document as DocumentRequest, Empty as EmptyRequest,
-    Login as LoginRequest, MAX_BODY_BYTES, Operation as OperationRequest, Otp as OtpRequest,
-    Remember as RememberRequest, Telemetry as TelemetryRequest,
+    ConfirmationRequest, DocumentRequest, EmptyRequest, LoginRequest, MAX_BODY_BYTES,
+    OperationRequest, OtpRequest, RememberRequest, TelemetryRequest,
 };
 use rivian_app::{Admission, AppService, Mode, ServiceError, random_secret};
 use rust_embed::RustEmbed;

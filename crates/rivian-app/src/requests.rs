@@ -9,14 +9,15 @@ use serde_json::Value;
 /// it to the parsed value through [`parse`].
 pub const MAX_BODY_BYTES: usize = 32 * 1024;
 
-// `expecting` keeps the desktop host's rejection text for a non-object body unchanged.
+// These type names appear in the desktop host's 422 text for a body that is not
+// an object, so they must keep these names.
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields, expecting = "struct EmptyRequest")]
-pub struct Empty {}
+#[serde(deny_unknown_fields)]
+pub struct EmptyRequest {}
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields, expecting = "struct LoginRequest")]
-pub struct Login {
+#[serde(deny_unknown_fields)]
+pub struct LoginRequest {
     pub email: String,
     pub password: String,
     #[serde(default)]
@@ -24,33 +25,33 @@ pub struct Login {
 }
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields, expecting = "struct OtpRequest")]
-pub struct Otp {
+#[serde(deny_unknown_fields)]
+pub struct OtpRequest {
     pub code: String,
 }
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields, expecting = "struct OperationRequest")]
-pub struct Operation {
+#[serde(deny_unknown_fields)]
+pub struct OperationRequest {
     pub operation_id: String,
     pub variables: Value,
 }
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields, expecting = "struct RememberRequest")]
-pub struct Remember {
+#[serde(deny_unknown_fields)]
+pub struct RememberRequest {
     pub remember: bool,
 }
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields, expecting = "struct TelemetryRequest")]
-pub struct Telemetry {
+#[serde(deny_unknown_fields)]
+pub struct TelemetryRequest {
     pub vehicle_id: String,
 }
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields, expecting = "struct DocumentRequest")]
-pub struct Document {
+#[serde(deny_unknown_fields)]
+pub struct DocumentRequest {
     pub endpoint: String,
     pub operation_name: String,
     pub document: String,
@@ -58,8 +59,8 @@ pub struct Document {
 }
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields, expecting = "struct ConfirmationRequest")]
-pub struct Confirmation {
+#[serde(deny_unknown_fields)]
+pub struct ConfirmationRequest {
     pub confirmation_id: String,
 }
 
