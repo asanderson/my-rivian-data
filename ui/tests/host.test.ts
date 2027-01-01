@@ -81,6 +81,24 @@ test('a cancelled view does not wait for a native reply', async () => {
   await assert.rejects(pending, /took too long to respond/);
 });
 
+test('a request cancelled before dispatch never reaches native code', async () => {
+  const calls = native(() => { throw new Error('late native failure'); });
+  const unhandled: unknown[] = [];
+  const record = (reason: unknown) => { unhandled.push(reason); };
+  process.on('unhandledRejection', record);
+  try {
+    await assert.rejects(request('/api/telemetry', undefined, AbortSignal.abort()), /took too long to respond/);
+    await new Promise(resolve => setTimeout(resolve, 10));
+    assert.deepEqual(calls, []);
+    assert.deepEqual(unhandled, []);
+  } finally { process.off('unhandledRejection', record); }
+});
+
+test('an oversized native reply is refused', async () => {
+  native(() => 'x'.repeat(3 * 1_048_576 + 1));
+  await assert.rejects(request('/api/catalog'), /larger than the supported limit/);
+});
+
 test('every local route the interface uses has exactly one native command', () => {
   const used = new Set<string>();
   for (const name of readdirSync(new URL('../src/', import.meta.url))) {

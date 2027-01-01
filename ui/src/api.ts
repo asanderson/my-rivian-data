@@ -36,6 +36,9 @@ export function clearSession(): void {
   try { window.sessionStorage?.removeItem(CAPABILITY_KEY); } catch { /* Storage may be disabled. */ }
 }
 
+const MAX_REPLY_BYTES = 3 * 1_048_576;
+const OVERSIZE_MESSAGE = 'The local service returned a response larger than the supported limit.';
+
 async function boundedBody(response: Response): Promise<string> {
   const reader = response.body?.getReader();
   if (!reader) throw new Error('The local service returned an empty response.');
@@ -46,9 +49,9 @@ async function boundedBody(response: Response): Promise<string> {
       const { value, done } = await reader.read();
       if (done) break;
       bytes += value.byteLength;
-      if (bytes > 3 * 1_048_576) {
+      if (bytes > MAX_REPLY_BYTES) {
         await reader.cancel();
-        throw new Error('The local service returned a response larger than the supported limit.');
+        throw new Error(OVERSIZE_MESSAGE);
       }
       chunks.push(value);
     }
@@ -60,7 +63,6 @@ async function boundedBody(response: Response): Promise<string> {
 }
 
 interface Reply { status: number; raw: string }
-const MAX_REPLY_BYTES = 3 * 1_048_576;
 
 async function sendHttp(path: string, body: unknown, signal: AbortSignal): Promise<Reply> {
   const response = await fetch(path, {
@@ -78,8 +80,9 @@ async function sendHttp(path: string, body: unknown, signal: AbortSignal): Promi
   return { status: response.status, raw: response.status === 204 ? '' : await boundedBody(response) };
 }
 
-function abortable<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+function abortable<T>(start: () => Promise<T>, signal: AbortSignal): Promise<T> {
   if (signal.aborted) return Promise.reject(new DOMException('Aborted', 'AbortError'));
+  const work = start();
   return new Promise<T>((resolve, reject) => {
     const stop = () => reject(new DOMException('Aborted', 'AbortError'));
     signal.addEventListener('abort', stop, { once: true });
@@ -93,10 +96,10 @@ function abortable<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
 async function sendNative(path: string, body: unknown, signal: AbortSignal): Promise<Reply> {
   const route = NATIVE_ROUTES[path];
   if (!route || route.body !== (body !== undefined)) throw new Error('This request is not available in the app.');
-  const invoke = await nativeInvoke();
   let raw: string;
   try {
-    raw = JSON.stringify(await abortable(invoke(route.command, route.body ? { body } : undefined), signal) ?? null);
+    const invoke = await nativeInvoke();
+    raw = JSON.stringify(await abortable(() => invoke(route.command, route.body ? { body } : undefined), signal) ?? null);
   } catch (failure) {
     if (failure instanceof DOMException) throw failure;
     const row = failure as { status?: unknown; code?: unknown; message?: unknown } | null;
@@ -106,7 +109,7 @@ async function sendNative(path: string, body: unknown, signal: AbortSignal): Pro
     // Access-control refusals and bridge failures are not owner data. Keep them generic.
     return { status: 500, raw: JSON.stringify({ error: { code: 'request_failed', message: 'The app could not complete this request.' } }) };
   }
-  if (raw.length > MAX_REPLY_BYTES) throw new Error('The local service returned a response larger than the supported limit.');
+  if (raw.length > MAX_REPLY_BYTES) throw new Error(OVERSIZE_MESSAGE);
   return { status: 200, raw };
 }
 
