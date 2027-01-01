@@ -1714,6 +1714,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "rivian-app"
+version = "0.2.0"
+dependencies = [
+ "getrandom 0.4.4",
+ "rivian-api",
+ "rivian-core",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "rivian-core"
 version = "0.2.0"
 dependencies = [
@@ -1730,10 +1742,9 @@ version = "0.2.0"
 dependencies = [
  "axum",
  "futures-util",
- "getrandom 0.4.4",
  "http-body-util",
  "mime_guess",
- "rivian-api",
+ "rivian-app",
  "rivian-core",
  "rust-embed",
  "serde",
