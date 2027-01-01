@@ -1,5 +1,6 @@
 import { readVaultStatus } from './account-data.ts';
 import type { VaultStatus } from './account-data.ts';
+import { hostKind, nativeInvoke, NATIVE_ROUTES } from './host.ts';
 
 export interface ApiResponse<T> {
   body: T;
@@ -22,7 +23,7 @@ export class ApiError extends Error {
 }
 
 export type AppMode = 'demo' | 'live';
-export interface LocalSession { csrf_token: string; mode: AppMode; app_capability?: string; expires_in_seconds?: number }
+export interface LocalSession { csrf_token?: string; mode: AppMode; app_capability?: string; expires_in_seconds?: number }
 const CAPABILITY_KEY = 'my-rivian-data-tab-capability';
 let csrfToken: string | undefined;
 let appCapability: string | undefined;
@@ -58,32 +59,73 @@ async function boundedBody(response: Response): Promise<string> {
   return new TextDecoder().decode(merged);
 }
 
+interface Reply { status: number; raw: string }
+const MAX_REPLY_BYTES = 3 * 1_048_576;
+
+async function sendHttp(path: string, body: unknown, signal: AbortSignal): Promise<Reply> {
+  const response = await fetch(path, {
+    method: body === undefined ? 'GET' : 'POST',
+    credentials: 'same-origin',
+    cache: 'no-store',
+    redirect: 'error',
+    signal,
+    headers: {
+      ...(appCapability ? { 'X-App-Capability': appCapability } : {}),
+      ...(body === undefined ? {} : { 'Content-Type': 'application/json', ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {}) }),
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  return { status: response.status, raw: response.status === 204 ? '' : await boundedBody(response) };
+}
+
+function abortable<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+  if (signal.aborted) return Promise.reject(new DOMException('Aborted', 'AbortError'));
+  return new Promise<T>((resolve, reject) => {
+    const stop = () => reject(new DOMException('Aborted', 'AbortError'));
+    signal.addEventListener('abort', stop, { once: true });
+    work.then(resolve, reject).finally(() => signal.removeEventListener('abort', stop));
+  });
+}
+
+// The mobile app has no local HTTP service. Each local route maps to one fixed
+// native command; failures arrive as { status, code, message } in place of an
+// HTTP status line, so callers see the same ApiError on every host.
+async function sendNative(path: string, body: unknown, signal: AbortSignal): Promise<Reply> {
+  const route = NATIVE_ROUTES[path];
+  if (!route || route.body !== (body !== undefined)) throw new Error('This request is not available in the app.');
+  const invoke = await nativeInvoke();
+  let raw: string;
+  try {
+    raw = JSON.stringify(await abortable(invoke(route.command, route.body ? { body } : undefined), signal) ?? null);
+  } catch (failure) {
+    if (failure instanceof DOMException) throw failure;
+    const row = failure as { status?: unknown; code?: unknown; message?: unknown } | null;
+    if (row && typeof row === 'object' && typeof row.status === 'number' && typeof row.code === 'string' && typeof row.message === 'string') {
+      return { status: row.status, raw: JSON.stringify({ error: { code: row.code, message: row.message } }) };
+    }
+    // Access-control refusals and bridge failures are not owner data. Keep them generic.
+    return { status: 500, raw: JSON.stringify({ error: { code: 'request_failed', message: 'The app could not complete this request.' } }) };
+  }
+  if (raw.length > MAX_REPLY_BYTES) throw new Error('The local service returned a response larger than the supported limit.');
+  return { status: 200, raw };
+}
+
 async function performRequest<T>(path: string, body: unknown, includeErrorResponse: boolean, signal?: AbortSignal): Promise<ApiResponse<T>> {
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), 45_000);
   const started = performance.now();
   try {
-    const response = await fetch(path, {
-      method: body === undefined ? 'GET' : 'POST',
-      credentials: 'same-origin',
-      cache: 'no-store',
-      redirect: 'error',
-      signal: signal ? AbortSignal.any([controller.signal, signal]) : controller.signal,
-      headers: {
-        ...(appCapability ? { 'X-App-Capability': appCapability } : {}),
-        ...(body === undefined ? {} : { 'Content-Type': 'application/json', ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {}) }),
-      },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
-    if (response.status === 204) return { body: undefined as T, rawBody: '', status: 204, durationMs: Math.round(performance.now() - started) };
-    const raw = await boundedBody(response);
+    const combined = signal ? AbortSignal.any([controller.signal, signal]) : controller.signal;
+    const reply = await (hostKind() === 'android' ? sendNative : sendHttp)(path, body, combined);
+    if (reply.status === 204) return { body: undefined as T, rawBody: '', status: 204, durationMs: Math.round(performance.now() - started) };
+    const raw = reply.raw;
     let payload: unknown;
     try { payload = JSON.parse(raw); }
     catch { throw new Error('The local service returned an unreadable response. Relaunch the app and try again.'); }
-    const details = { body: payload as T, rawBody: raw, status: response.status, durationMs: Math.round(performance.now() - started) };
-    if (!response.ok) {
+    const details = { body: payload as T, rawBody: raw, status: reply.status, durationMs: Math.round(performance.now() - started) };
+    if (reply.status < 200 || reply.status > 299) {
       const error = (payload as { error?: { code?: string; message?: string } })?.error;
-      throw new ApiError(response.status, error?.code ?? 'request_failed', error?.message ?? 'The local request could not be completed.', includeErrorResponse ? details : undefined);
+      throw new ApiError(reply.status, error?.code ?? 'request_failed', error?.message ?? 'The local request could not be completed.', includeErrorResponse ? details : undefined);
     }
     return details;
   } catch (error) {
@@ -105,6 +147,13 @@ export async function requestWithDetails<T>(path: string, body?: unknown): Promi
 }
 
 export async function startSession(bootstrapToken: string | null): Promise<LocalSession> {
+  if (hostKind() === 'android') {
+    // In-process commands need no launcher capability, cookie or CSRF token.
+    clearSession();
+    const session = await request<LocalSession>('/api/session');
+    if (!['live', 'demo'].includes(session?.mode)) throw new Error('The app did not establish a supported session.');
+    return session;
+  }
   if (bootstrapToken) clearSession();
   else {
     appCapability = savedCapability();

@@ -1,0 +1,96 @@
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { afterEach, test } from 'node:test';
+import { ApiError, clearSession, request, requestWithDetails, startSession } from '../src/api.ts';
+import { hostKind, NATIVE_ROUTES } from '../src/host.ts';
+
+Object.defineProperty(globalThis, 'window', { value: globalThis, configurable: true });
+const storage = new Map<string, string>();
+Object.defineProperty(globalThis, 'sessionStorage', { value: { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => storage.set(key, value), removeItem: (key: string) => storage.delete(key) }, configurable: true });
+
+type Call = { command: string; args: Record<string, unknown> | undefined };
+const realFetch = globalThis.fetch;
+function native(reply: (call: Call) => unknown): Call[] {
+  const calls: Call[] = [];
+  Object.defineProperty(globalThis, '__TAURI_INTERNALS__', { configurable: true, value: {
+    invoke: async (command: string, args?: Record<string, unknown>) => { const call = { command, args }; calls.push(call); return reply(call); },
+  } });
+  // The mobile app has no local HTTP service: any fetch is a defect.
+  globalThis.fetch = async () => { throw new Error('fetch must not be used inside the mobile app'); };
+  return calls;
+}
+afterEach(() => {
+  Reflect.deleteProperty(globalThis, '__TAURI_INTERNALS__');
+  globalThis.fetch = realFetch; storage.clear(); clearSession();
+});
+
+test('the host is decided by the runtime that loaded the interface', () => {
+  assert.equal(hostKind(), 'desktop');
+  native(() => null);
+  assert.equal(hostKind(), 'android');
+});
+
+test('reads and writes become fixed native commands with the same JSON body', async () => {
+  const calls = native(call => call.command === 'catalog' ? [{ id: 'vehicle-state' }] : { valid: true, issues: [] });
+  assert.deepEqual(await request('/api/catalog'), [{ id: 'vehicle-state' }]);
+  const body = { operation_id: 'vehicle-state', variables: { vehicle_id: 'demo-r1t-001' } };
+  assert.deepEqual(await request('/api/validate', body), { valid: true, issues: [] });
+  // The bridge supplies an empty argument object when a command takes none.
+  assert.deepEqual(calls, [{ command: 'catalog', args: {} }, { command: 'validate', args: { body } }]);
+  const detailed = await requestWithDetails('/api/execute', body);
+  assert.equal(detailed.status, 200);
+  assert.equal(detailed.rawBody, '{"valid":true,"issues":[]}');
+});
+
+test('native failures surface as the same ApiError the desktop host produces', async () => {
+  native(() => { throw { status: 401, code: 'account_auth_required', message: 'Sign in to your Rivian account again.' }; });
+  await assert.rejects(request('/api/vehicles'), (error: unknown) =>
+    error instanceof ApiError && error.status === 401 && error.code === 'account_auth_required' && error.message === 'Sign in to your Rivian account again.');
+  await assert.rejects(requestWithDetails('/api/execute', { operation_id: 'a', variables: {} }), (error: unknown) =>
+    error instanceof ApiError && error.response?.status === 401 && error.response.rawBody.includes('account_auth_required'));
+  native(() => { throw 'catalog not allowed. Command not found'; });
+  await assert.rejects(request('/api/catalog'), (error: unknown) =>
+    error instanceof ApiError && error.status === 500 && error.code === 'request_failed' && !error.message.includes('not allowed'));
+});
+
+test('unlisted paths and mismatched methods are never sent to native code', async () => {
+  const calls = native(() => ({}));
+  await assert.rejects(request('/api/bootstrap', { token: 'x' }), /not available in the app/);
+  await assert.rejects(request('/api/token'), /not available in the app/);
+  await assert.rejects(request('https://rivian.com/api/gql/gateway/graphql', { query: '{ a }' }), /not available in the app/);
+  await assert.rejects(request('/api/catalog', {}), /not available in the app/);
+  await assert.rejects(request('/api/execute'), /not available in the app/);
+  assert.deepEqual(calls, []);
+});
+
+test('the mobile session needs no launcher capability and stores nothing in the page', async () => {
+  const calls = native(() => ({ mode: 'live', expires_in_seconds: 28800 }));
+  const session = await startSession('ignored-launcher-token');
+  assert.equal(session.mode, 'live');
+  assert.deepEqual(calls, [{ command: 'local_session', args: {} }]);
+  assert.equal(storage.size, 0);
+  native(() => ({ mode: 'other' }));
+  await assert.rejects(startSession(null), /supported session/);
+});
+
+test('a cancelled view does not wait for a native reply', async () => {
+  native(() => new Promise(() => { /* never settles */ }));
+  const controller = new AbortController();
+  const pending = request('/api/telemetry', undefined, controller.signal);
+  controller.abort();
+  await assert.rejects(pending, /took too long to respond/);
+});
+
+test('every local route the interface uses has exactly one native command', () => {
+  const used = new Set<string>();
+  for (const name of readdirSync(new URL('../src/', import.meta.url))) {
+    if (!/\.tsx?$/.test(name) || name === 'host.ts') continue;
+    const source = readFileSync(new URL(`../src/${name}`, import.meta.url), 'utf8');
+    for (const match of source.matchAll(/'(\/api\/[a-z/]*)'/g)) used.add(match[1]);
+  }
+  used.delete('/api/bootstrap'); // Desktop launcher exchange only.
+  used.delete('/api/account/'); // Prefix joined with 'otp' or 'login'.
+  for (const path of used) assert.ok(NATIVE_ROUTES[path], `${path} has no native command`);
+  const commands = Object.values(NATIVE_ROUTES).map(route => route.command);
+  assert.equal(new Set(commands).size, commands.length);
+});
