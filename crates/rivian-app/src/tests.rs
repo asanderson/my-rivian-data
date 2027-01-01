@@ -113,6 +113,13 @@ async fn operations_require_the_admitted_session_to_still_be_open() {
         "session_required"
     );
     assert!(service.vehicles(second).await.is_ok());
+    // Nor may it end the later session.
+    assert_eq!(
+        service.end_session(first).await.unwrap_err().code(),
+        "session_required"
+    );
+    let current = service.admit().unwrap();
+    assert!(service.vehicles(current).await.is_ok());
     service.close_session(second).unwrap();
     assert_eq!(service.admit().unwrap_err().code(), "session_required");
 }
@@ -176,17 +183,16 @@ async fn refused_host_check_does_not_extend_an_idle_session() {
     let service = AppService::<()>::with_lifetimes(
         Mode::Demo,
         false,
-        Duration::from_millis(80),
+        Duration::from_millis(500),
         Duration::from_secs(60),
     );
     service.open_session(()).unwrap();
-    tokio::time::sleep(Duration::from_millis(50)).await;
-    assert!(
-        service
-            .authorize(|_| Err::<(), _>(ServiceError::forbidden()))
-            .is_err()
-    );
-    tokio::time::sleep(Duration::from_millis(50)).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let refused = service
+        .authorize(|_| Err::<(), _>(ServiceError::forbidden()))
+        .unwrap_err();
+    assert_eq!(refused.code(), "request_forbidden");
+    tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(
         service.authorize(|_| Ok(())).unwrap_err().code(),
         "session_required"
@@ -441,6 +447,21 @@ async fn stream_start_rechecks_the_session_and_never_survives_a_suspension() {
 }
 
 #[tokio::test]
+async fn native_failures_keep_their_status_and_code() {
+    // Session-only: no credential store, and none of these calls sends a request.
+    let service = AppService::<()>::live_session_only();
+    let admission = open(&service, ());
+    let error = service.verify_otp(admission, "123456").await.unwrap_err();
+    assert_eq!((error.status(), error.code()), (400, "mfa_expired"));
+    let error = service.verify_otp(admission, "123456").await.unwrap_err();
+    assert_eq!((error.status(), error.code()), (429, "rate_limited"));
+    let error = service.remember(admission, true).await.unwrap_err();
+    assert_eq!((error.status(), error.code()), (503, "vault_unavailable"));
+    let error = service.remember(admission, false).await.unwrap_err();
+    assert_eq!((error.status(), error.code()), (502, "vault_delete_failed"));
+}
+
+#[tokio::test]
 async fn closing_or_expiring_a_session_revokes_its_native_client() {
     let service = AppService::<()>::live_session_only();
     let admission = open(&service, ());
@@ -459,6 +480,13 @@ async fn closing_or_expiring_a_session_revokes_its_native_client() {
     let (client, _, epoch) = expiring.native(admission).unwrap();
     tokio::time::sleep(Duration::from_millis(200)).await;
     expiring.expire_sessions();
+    assert_ne!(client.authorization_epoch(), epoch);
+
+    // A replaced session is revoked as well.
+    let admission = open(&service, ());
+    let (client, _, epoch) = service.native(admission).unwrap();
+    assert_eq!(client.authorization_epoch(), epoch);
+    open(&service, ());
     assert_ne!(client.authorization_epoch(), epoch);
 }
 

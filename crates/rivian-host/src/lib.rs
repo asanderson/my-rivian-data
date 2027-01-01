@@ -307,6 +307,8 @@ async fn boundary(State(state): State<AppState>, mut request: Request, next: Nex
         }
         // Capture account authority BEFORE body extraction or any queued async work.
         match state.inner.service.admit() {
+            // Failing closed on purpose: an admission error means the session
+            // ended after the check above, so the request goes no further.
             Ok(admission) => {
                 request.extensions_mut().insert(admission);
             }
