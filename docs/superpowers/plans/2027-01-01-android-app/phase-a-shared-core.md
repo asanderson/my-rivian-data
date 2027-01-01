@@ -10,6 +10,8 @@
 
 **Spec:** [`docs/superpowers/specs/2027-01-01-android-app-design.md`](../../specs/2027-01-01-android-app-design.md) · **Index:** [`2027-01-01-android-app.md`](../2027-01-01-android-app.md)
 
+> **Status: implemented.** Tasks 1 and 2 are done and reviewed. The committed code supersedes the code blocks in this file; do not copy from them. [As built](#as-built) lists what review changed.
+
 ## Global Constraints
 
 - `AGENTS.md` applies to every task. Mobile links the native core into Tauri; never add an Axum server, loopback listener or local port to the app.
@@ -70,7 +72,7 @@ passes all 21 existing HTTP security tests unmodified, and passes
   - `pub mod requests`: `MAX_BODY_BYTES = 32 * 1024`, `Empty`, `Login { email, password, remember }`, `Otp { code }`, `Operation { operation_id, variables }`, `Remember { remember }`, `Telemetry { vehicle_id }`, `Document { endpoint, operation_name, document, variables }`, `Confirmation { confirmation_id }`, `parse<T: DeserializeOwned>(serde_json::Value) -> Result<T, ServiceError>`
   - `pub fn random_secret() -> std::io::Result<String>` (64 lowercase hexadecimal characters)
 
-- [ ] **Step 1: Register the crate and copy the confirmation book**
+- [x] **Step 1: Register the crate and copy the confirmation book**
 
 In the root `Cargo.toml`, replace the `members` line with:
 
@@ -110,7 +112,7 @@ mkdir -p crates/rivian-app/src
 cp crates/rivian-host/src/confirmations.rs crates/rivian-app/src/confirmations.rs
 ```
 
-- [ ] **Step 2: Write the failing tests**
+- [x] **Step 2: Write the failing tests**
 
 Create `crates/rivian-app/src/lib.rs` with only the module wiring, so the tests
 are compiled before the service exists:
@@ -476,12 +478,12 @@ fn in_process_request_bodies_are_strict_and_bounded() {
 
 </details>
 
-- [ ] **Step 3: Run the tests to verify they fail**
+- [x] **Step 3: Run the tests to verify they fail**
 
 Run: `cargo test -p rivian-app`
 Expected: FAIL to compile with errors such as ``cannot find type `AppService` in this scope`` and ``unresolved name `requests` ``.
 
-- [ ] **Step 4: Write the implementation**
+- [x] **Step 4: Write the implementation**
 
 <details>
 <summary><code>crates/rivian-app/src/error.rs</code> (140 lines)</summary>
@@ -1497,17 +1499,17 @@ mod tests;
 
 </details>
 
-- [ ] **Step 5: Run the tests to verify they pass**
+- [x] **Step 5: Run the tests to verify they pass**
 
 Run: `cargo test -p rivian-app`
 Expected: `test result: ok. 14 passed; 0 failed` (3 confirmation tests and 11 service tests).
 
-- [ ] **Step 6: Format and lint**
+- [x] **Step 6: Format and lint**
 
 Run: `cargo fmt --all -- --check && cargo clippy -p rivian-app --all-targets --locked -- -D warnings`
 Expected: no output from `cargo fmt`; clippy ends with `Finished`. The only warning allowed is the existing manifest note about the unused workspace dependency `serde-wasm-bindgen`.
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add Cargo.toml Cargo.lock crates/rivian-app
@@ -1541,12 +1543,12 @@ Route to service mapping (each handler first rechecks the HTTP session with
 | `POST /api/commands/prepare`, `/api/commands/execute` | `prepare_command`, `execute_command` |
 | `GET /api/telemetry`, `POST /api/telemetry/start`, `/stop` | `telemetry_snapshot`, `telemetry_start`, `telemetry_stop` |
 
-- [ ] **Step 1: Record the baseline**
+- [x] **Step 1: Record the baseline**
 
 Run: `mkdir -p ui/dist && test -f ui/dist/index.html || node scripts/build.mjs; cargo test -p rivian-host`
 Expected: the `security` test binary reports `21 passed`, and the library reports `3 passed` (the confirmation tests that now also live in `rivian-app`).
 
-- [ ] **Step 2: Point the host at the shared crate**
+- [x] **Step 2: Point the host at the shared crate**
 
 In `crates/rivian-host/Cargo.toml`, replace the line `rivian-api = { path = "../rivian-api" }` with `rivian-app = { path = "../rivian-app" }` and delete the line `getrandom = "0.4"`. Then:
 
@@ -1554,7 +1556,7 @@ In `crates/rivian-host/Cargo.toml`, replace the line `rivian-api = { path = "../
 git rm crates/rivian-host/src/confirmations.rs
 ```
 
-- [ ] **Step 3: Replace the host library**
+- [x] **Step 3: Replace the host library**
 
 Replace `crates/rivian-host/src/lib.rs` with:
 
@@ -2243,12 +2245,12 @@ async fn static_asset(request: Request) -> Response {
 
 </details>
 
-- [ ] **Step 4: Run the unchanged security tests**
+- [x] **Step 4: Run the unchanged security tests**
 
 Run: `git diff --stat -- crates/rivian-host/tests && cargo test -p rivian-host`
 Expected: the `git diff` prints nothing (the tests are unmodified); the `security` test binary reports `21 passed; 0 failed`.
 
-- [ ] **Step 5: Run the whole desktop verification**
+- [x] **Step 5: Run the whole desktop verification**
 
 Run:
 
@@ -2261,7 +2263,7 @@ npm run test:browser --prefix ui
 
 Expected: `Build and verification passed on this host.` and two `PASS:` lines from the browser smoke suites. Rust test totals: 72 (`rivian-api`), 14 (`rivian-app`), 38 (`rivian-core`), 21 (`rivian-host` security), 7 (`rivian-wasm`).
 
-- [ ] **Step 6: Update the architecture and developer documentation**
+- [x] **Step 6: Update the architecture and developer documentation**
 
 In `docs/ARCHITECTURE.md`, in the **Source boundaries** table, replace the `rivian-host` row and add a `rivian-app` row directly above it:
 
@@ -2277,9 +2279,56 @@ In `docs/DEVELOPER-GUIDE.md`, in the **Project layout** table, replace the `crat
 | `crates/rivian-host` | Axum loopback boundary and embedded assets; delegates to `rivian-app` |
 ```
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add -A crates/rivian-host docs/ARCHITECTURE.md docs/DEVELOPER-GUIDE.md Cargo.lock
 git commit -m "Delegate desktop host routes to the shared application service"
 ```
+
+---
+
+## As built
+
+Tasks 1 and 2 were implemented on 2027-01-01 with a fresh subagent per task, a
+review after each task and a review of the whole phase. The code blocks above
+are the plan as first written. The committed code differs from them as follows.
+
+**Found by the Task 1 review (defects in the plan's code):**
+
+- `AppService::telemetry_start` checks the local session again after the
+  subscription credentials are fetched and before the stream starts. The desktop
+  host did this; the plan's code had dropped it.
+- `AppService::suspend_telemetry` also defeats a start that is still in flight.
+  `Admission` records the session's suspension count. A start that was suspended
+  after it was admitted fails with status 503, code `telemetry_suspended`, and
+  leaves no stream running. The order lives in a private `guarded_start` that
+  takes its three I/O steps as closures, so it is tested without a network.
+
+**Found by the whole-phase review:**
+
+- The shared request types keep the old host's names (`EmptyRequest`,
+  `LoginRequest`, `OtpRequest`, `OperationRequest`, `RememberRequest`,
+  `TelemetryRequest`, `DocumentRequest`, `ConfirmationRequest`), not the short
+  names in the code blocks above. Axum's plain-text 422 answer to a body that is
+  not an object names the type, so the names are part of the desktop boundary.
+  With this, a differential probe of the old and new hosts (4,881
+  request outcomes in sample and session-only live mode) shows no difference.
+- A new host test file, `crates/rivian-host/tests/boundary_values.rs`
+  (5 tests), pins the cookie, capability and CSRF value
+  comparisons and that rejection text. `security.rs` is unmodified.
+- The `rivian-app` tests also cover: an admission from a replaced session
+  cannot end the new session; replacing a session revokes its native client;
+  and four rows of the upstream error mapping that are reachable offline.
+  The crate has 17 tests, not the 14 in Task 1, Step 5.
+- Task 2 also records its verification in `docs/STATUS.md`.
+
+**Fail-closed differences from the old host, none observable on desktop:**
+`catalog` rechecks the session; an expired session is swept before credentials
+are compared; `account`, `vault`, `telemetry_snapshot` and `admit_document` need
+an admitted account epoch, which a live session always has; and a request whose
+session ends between the session check and admission is refused.
+
+**Verification:** recorded in [`docs/STATUS.md`](../../../STATUS.md) under
+"Shared application service refactor". The test totals there replace the
+totals in Task 2, Step 5.

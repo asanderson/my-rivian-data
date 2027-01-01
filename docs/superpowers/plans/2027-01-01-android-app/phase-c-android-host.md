@@ -10,6 +10,8 @@
 
 **Spec:** [`docs/superpowers/specs/2027-01-01-android-app-design.md`](../../specs/2027-01-01-android-app-design.md) · **Index:** [`2027-01-01-android-app.md`](../2027-01-01-android-app.md)
 
+> **Before Task 5:** read [Carried forward from the Phase A reviews](../2027-01-01-android-app.md#carried-forward-from-the-phase-a-reviews) in the index. It lists decisions the reviews left for this phase.
+
 ## Global Constraints
 
 - `AGENTS.md` applies to every task. Mobile links the native core into Tauri; never add an Axum server, loopback listener or local port to the app.
@@ -1000,7 +1002,7 @@ pub async fn local_session(
 #[tauri::command]
 pub async fn end_session(service: State<'_, Service>, body: Value) -> Result<Value, ServiceError> {
     let admission = admit(&service)?;
-    parse::<requests::Empty>(body)?;
+    parse::<requests::EmptyRequest>(body)?;
     service.end_session(admission).await
 }
 
@@ -1012,7 +1014,7 @@ pub async fn close_app<R: Runtime>(
     body: Value,
 ) -> Result<Value, ServiceError> {
     let admission = admit(&service)?;
-    parse::<requests::Empty>(body)?;
+    parse::<requests::EmptyRequest>(body)?;
     service.close_session(admission)?;
     #[cfg(target_os = "android")]
     {
@@ -1051,7 +1053,7 @@ pub async fn account_remember(
     body: Value,
 ) -> Result<Value, ServiceError> {
     let admission = admit(&service)?;
-    let body: requests::Remember = parse(body)?;
+    let body: requests::RememberRequest = parse(body)?;
     service.remember(admission, body.remember).await
 }
 
@@ -1061,7 +1063,7 @@ pub async fn account_login(
     body: Value,
 ) -> Result<Value, ServiceError> {
     let admission = admit(&service)?;
-    let body: requests::Login = parse(body)?;
+    let body: requests::LoginRequest = parse(body)?;
     service
         .login(admission, &body.email, &body.password, body.remember)
         .await
@@ -1070,7 +1072,7 @@ pub async fn account_login(
 #[tauri::command]
 pub async fn account_otp(service: State<'_, Service>, body: Value) -> Result<Value, ServiceError> {
     let admission = admit(&service)?;
-    let body: requests::Otp = parse(body)?;
+    let body: requests::OtpRequest = parse(body)?;
     service.verify_otp(admission, &body.code).await
 }
 
@@ -1080,7 +1082,7 @@ pub async fn account_resend(
     body: Value,
 ) -> Result<Value, ServiceError> {
     let admission = admit(&service)?;
-    parse::<requests::Empty>(body)?;
+    parse::<requests::EmptyRequest>(body)?;
     service.resend_otp(admission).await
 }
 
@@ -1090,21 +1092,21 @@ pub async fn account_logout(
     body: Value,
 ) -> Result<Value, ServiceError> {
     let admission = admit(&service)?;
-    parse::<requests::Empty>(body)?;
+    parse::<requests::EmptyRequest>(body)?;
     service.disconnect(admission).await
 }
 
 #[tauri::command]
 pub async fn validate(service: State<'_, Service>, body: Value) -> Result<Value, ServiceError> {
     let admission = admit(&service)?;
-    let body: requests::Operation = parse(body)?;
+    let body: requests::OperationRequest = parse(body)?;
     service.validate(admission, &body.operation_id, &body.variables)
 }
 
 #[tauri::command]
 pub async fn execute(service: State<'_, Service>, body: Value) -> Result<Value, ServiceError> {
     let admission = admit(&service)?;
-    let body: requests::Operation = parse(body)?;
+    let body: requests::OperationRequest = parse(body)?;
     service
         .execute(admission, &body.operation_id, &body.variables)
         .await
@@ -1116,7 +1118,7 @@ pub async fn admit_document(
     body: Value,
 ) -> Result<Value, ServiceError> {
     let admission = admit(&service)?;
-    let body: requests::Document = parse(body)?;
+    let body: requests::DocumentRequest = parse(body)?;
     service.admit_document(
         admission,
         &body.endpoint,
@@ -1132,7 +1134,7 @@ pub async fn prepare_command(
     body: Value,
 ) -> Result<Value, ServiceError> {
     let admission = admit(&service)?;
-    let body: requests::Operation = parse(body)?;
+    let body: requests::OperationRequest = parse(body)?;
     service
         .prepare_command(admission, &body.operation_id, &body.variables)
         .await
@@ -1144,7 +1146,7 @@ pub async fn execute_command(
     body: Value,
 ) -> Result<Value, ServiceError> {
     let admission = admit(&service)?;
-    let body: requests::Confirmation = parse(body)?;
+    let body: requests::ConfirmationRequest = parse(body)?;
     service
         .execute_command(admission, &body.confirmation_id)
         .await
@@ -1161,7 +1163,7 @@ pub async fn telemetry_start(
     body: Value,
 ) -> Result<Value, ServiceError> {
     let admission = admit(&service)?;
-    let body: requests::Telemetry = parse(body)?;
+    let body: requests::TelemetryRequest = parse(body)?;
     service.telemetry_start(admission, &body.vehicle_id).await
 }
 
@@ -1171,7 +1173,7 @@ pub async fn telemetry_stop(
     body: Value,
 ) -> Result<Value, ServiceError> {
     let admission = admit(&service)?;
-    parse::<requests::Empty>(body)?;
+    parse::<requests::EmptyRequest>(body)?;
     service.telemetry_stop(admission).await
 }
 ```

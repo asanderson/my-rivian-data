@@ -41,6 +41,13 @@ given in full in collapsed blocks; expand a block to copy it.
 | D | [Delivery](2027-01-01-android-app/phase-d-delivery.md) | 9–10 | Checked sideload bundle, emulator smoke test, fail-closed signed candidate |
 | E | [Documentation and acceptance](2027-01-01-android-app/phase-e-documentation.md) | 11–14 | Guides, diagrams, installation instructions, status ledger |
 
+## Status
+
+| Phase | State |
+| --- | --- |
+| A | **Implemented** (Tasks 1–2), reviewed after each task and as a whole. The [phase file](2027-01-01-android-app/phase-a-shared-core.md#as-built) ends with an as-built record |
+| B–E | Not started |
+
 ## Tasks
 
 | # | Task | Depends on | Where its checks run |
@@ -78,7 +85,9 @@ Phases A and B are independent of each other. Task 11 can be done at any time.
 
 On 2027-01-01 the code in Phases A, B and the host-side parts of C, D and E was
 written and run in a scratch copy of revision `6cd95be` (Linux x86_64, Rust
-1.101.0, Node 24.24). None of it is committed; the plan files reproduce it.
+1.101.0, Node 24.24). Phase A has since been implemented (see Status), and its
+review changed the shared service, so the Phase A figures below are the plan's
+first version. The other phases are not committed; the plan files reproduce them.
 
 | Evidence | Result |
 | --- | --- |
@@ -111,6 +120,25 @@ are where these are first proven; expect to fix compile errors there.
 - Any Keystore failure must report the store as unavailable and leave memory-only sign-in working.
 - Nothing may be claimed in documentation before the corresponding run exists.
 
+## Carried forward from the Phase A reviews
+
+Settle each item in the task named, before writing that task's code.
+
+| Item | Where |
+| --- | --- |
+| `AppService::authorize` and `admit` take the session lock separately. This is harmless on desktop, which opens one session per process. For a host that can open a second session, return the `Admission` from `authorize` under the same lock | Task 5, first step |
+| The cleanup after a suspended stream start calls `TelemetryService::stop` unconditionally and could stop a newer request's stream. Tie the stop to the stream that request started | Task 5 |
+| A stream start admitted after a suspension is accepted, so foreground-only then rests on the interface's own check. Decide whether the native service should know that it is suspended | Task 5 |
+| The one-hour idle and eight-hour lifetime limits use `std::time::Instant`. Confirm how it advances while an Android device sleeps, and decide what the limits mean there | Task 5 |
+| `end_session` and `close_session` match the session ID only, not expiry. Both hosts authorize first, so this is unreachable today; decide the semantics | Task 5 |
+| The signed-in half of the service has no test at any level: results released after I/O, epoch-bound confirmations, the `command_outcome_unknown` mapping, the 403 row of the upstream mapping and the stream wiring. The live browser suite answers those routes in the browser. Add a fake-gateway seam in `rivian-api`, or one "release after I/O" helper tested with stand-ins | Task 5 or 6 |
+| No test fails if `suspend_telemetry` stops calling `TelemetryService::stop` | With the seam above; until then, the device acceptance row for live updates |
+| The shared messages for `session_required` and `demo_mode` use desktop wording ("Launch the application again", "Restart without --demo"). Desktop needs them unchanged; give Android its own | Task 4 |
+| `crates/rivian-app/src/lib.rs` is about 840 lines. Move the telemetry and command operations into modules when those parts are next edited | Task 5 |
+| `requests::parse` serializes the whole value to measure it; a counting writer would stop at the limit | Task 5 |
+| A differential HTTP probe found the old and new desktop hosts identical. A trimmed version would make a permanent golden-transcript test for "desktop behavior must not change" | Any phase |
+| Cargo prints `unused workspace dependency serde-wasm-bindgen`; it was there before this work | Housekeeping |
+
 ## Self-review
 
 - **Spec coverage.** Shared crate: Tasks 1–2. Interface seam and host wording: Tasks 3–4. Fixed commands, capability and lifecycle: Task 5. Keystore backend: Task 6. Launcher entries, restart, manifest hardening, signing and channels: Task 7. CI: Tasks 8–10. Bundle contents and checks: Task 9. Signed candidate: Task 10. Diagrams: Task 11. Installation instructions and owner guide: Task 12. Developer, boundary, release and acceptance documents: Task 13. Honest status: Task 14.
@@ -124,4 +152,5 @@ Two ways to carry this out:
 1. **Subagent-driven (recommended):** a fresh subagent per task with review between tasks, using superpowers:subagent-driven-development.
 2. **Inline:** execute tasks in one session with checkpoints, using superpowers:executing-plans.
 
-Start with Phase A. It is self-contained and leaves the desktop app unchanged.
+Phase A is done. Phases B and C come next; B is independent of A's internals,
+and C starts with the items carried forward above.

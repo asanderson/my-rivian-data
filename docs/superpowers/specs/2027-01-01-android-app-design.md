@@ -240,7 +240,9 @@ trip cannot be automated without an account. It is a device acceptance row.
 ### Feasibility evidence gathered while writing this design
 
 Run on 2027-01-01 in a scratch copy of revision `6cd95be` (Linux x86_64, Rust
-1.101.0, Node 24). None of this code is committed; it is reproduced in the plan.
+1.101.0, Node 24). None of this code was committed at the time; it is reproduced
+in the plan. Phase A has since been implemented from the plan; the plan index
+records its status and what review changed.
 
 - `rivian-app` compiles, passes clippy with warnings denied and passes 14 tests.
 - `rivian-host` rewritten on `rivian-app` passes all 21 existing HTTP security

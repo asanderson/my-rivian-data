@@ -896,7 +896,7 @@ device and record each actual result in [implementation status](STATUS.md):
 | Mode switch | Tapping the other entry asks before restarting; after restart the other mode is shown; Cancel keeps the current mode |
 | Sign-in | Real sign-in, verification code and resend stay inside the app; a wrong password shows the fixed error |
 | Reads | Overview, Charging, Vehicle health and Location show available readings; missing values stay unavailable |
-| Live updates | Start shows connection state and reporting times; leaving the app stops the stream; returning shows it stopped |
+| Live updates | Start shows connection state and reporting times; leaving the app stops the stream, also while it is still connecting; returning shows it stopped |
 | Remembered sign-in | Opt in, close the app, reopen: the session is restored after revalidation. Disconnect removes it. Uninstall removes it |
 | Backup | A device backup and restore, or a device transfer, does not carry a remembered session |
 | Session | End session then **Open a new session** works; an expired session shows the same control; **Close app** ends the process |

@@ -10,6 +10,8 @@
 
 **Spec:** [`docs/superpowers/specs/2027-01-01-android-app-design.md`](../../specs/2027-01-01-android-app-design.md) · **Index:** [`2027-01-01-android-app.md`](../2027-01-01-android-app.md)
 
+> **Before Task 4:** read [Carried forward from the Phase A reviews](../2027-01-01-android-app.md#carried-forward-from-the-phase-a-reviews) in the index. It lists decisions the reviews left for this phase.
+
 ## Global Constraints
 
 - `AGENTS.md` applies to every task. Mobile links the native core into Tauri; never add an Axum server, loopback listener or local port to the app.
