@@ -1,6 +1,6 @@
 # Implementation status
 
-Application: My Rivian Data. Updated: 2026-10-15.
+Application: My Rivian Data. Updated: 2027-01-01.
 Milestone: Phase I desktop implementation, preserving Rust/Axum + React/Rust-WASM.
 
 Implemented source, automated synthetic evidence and external release acceptance
@@ -87,6 +87,24 @@ The earlier untouched read-only baseline passed 51 Rust tests, 28 UI tests and
 37 native/WASM parity fixtures. Its historical package/advisory measurements are
 not reused as acceptance for newly added dependencies, telemetry, storage, writes
 or installers.
+
+### Shared application service refactor (2027-01-01)
+
+The desktop host now delegates every route to the shared `rivian-app` crate.
+On Linux with Rust 1.101.0 and Node 24, `node scripts/verify.mjs` passed:
+154 Rust tests (72 native API, 16 shared service, 38 core, 21 HTTP
+security, 7 WASM), 44 UI tests, 20 script tests (2 skipped as
+Windows-only), strict clippy, formatting, TypeScript, the embedded release build
+and native/WASM parity. The unmodified HTTP security tests passed against the
+rewritten host, and both Chromium smoke suites passed on the native release
+executable. These are synthetic checks: no real Rivian login was used. Windows
+and macOS results for this change come from the Verify workflow and are not
+inferred from this host.
+
+The shared service also has a hook that stops the selected-vehicle stream when a
+host hides the interface. No host calls it yet. Its ordering is covered by unit
+tests with stand-in stream functions only; it has not been run against a real
+stream or device.
 
 ## Resource measurement scope
 

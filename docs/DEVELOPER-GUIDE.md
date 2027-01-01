@@ -118,7 +118,8 @@ and corresponding source. Configuration is not evidence that those CI jobs have 
 | --- | --- |
 | `crates/rivian-core` | Portable inventory, fixed operations, validation, normalization and bounded Parallax state |
 | `crates/rivian-wasm` | Non-secret WASM exports of the shared core |
-| `crates/rivian-host` | Axum loopback service, local/account authority and embedded assets |
+| `crates/rivian-app` | Transport-neutral application service used by the desktop host (and the planned mobile host) |
+| `crates/rivian-host` | Axum loopback boundary and embedded assets; delegates to `rivian-app` |
 | `crates/rivian-api` | Fixed HTTPS/WebSocket transport, authentication, native OS vault, account/resource authority and lifecycle epochs |
 | `ui` | React/TypeScript interface and native-host HTTP adapter |
 | `fixtures` | Synthetic fixtures consumed by native/WASM verification |

@@ -22,7 +22,8 @@ external map service or persistent vehicle-history database.
 | --- | --- |
 | `rivian-core` | Fixed operations and reviewed inventory, bounded validation, response normalization, portable Parallax decoding and deterministic fixtures; no credentials or network I/O |
 | `rivian-wasm` | Non-secret bindings around the same portable validation; browser decisions remain advisory |
-| `rivian-host` | IPv4 loopback, embedded assets, launcher, local session checks, account-epoch admission, telemetry controls and one-use rename confirmations |
+| `rivian-app` | Transport-neutral application service shared by every host: launch-fixed mode, local-session lifetime, admission (local session plus native account epoch), operations, telemetry orchestration, one-use rename confirmations and sanitized errors |
+| `rivian-host` | Desktop HTTP boundary only: IPv4 loopback, embedded assets, launcher, bootstrap, cookie, capability and CSRF checks; every route delegates to `rivian-app` |
 | `rivian-api` | Native account lifecycle, fixed HTTPS/WSS transport, owned-resource authorization, optional OS-vault access, bounded replies and sanitized errors |
 | `ui` | Owner views, separate API explorer, transient account forms, per-field source times and guarded rendering of bounded results |
 | `fixtures` | Synthetic native/WASM conformance and Parallax examples; no owner secrets or vehicle data |

@@ -1742,10 +1742,9 @@ version = "0.2.0"
 dependencies = [
  "axum",
  "futures-util",
- "getrandom 0.4.4",
  "http-body-util",
  "mime_guess",
- "rivian-api",
+ "rivian-app",
  "rivian-core",
  "rust-embed",
  "serde",
