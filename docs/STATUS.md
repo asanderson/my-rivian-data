@@ -90,16 +90,17 @@ or installers.
 
 ### Shared application service refactor (2027-01-01)
 
-The desktop host now delegates every route to the shared `rivian-app` crate.
-On Linux with Rust 1.101.0 and Node 24, `node scripts/verify.mjs` passed:
-154 Rust tests (72 native API, 16 shared service, 38 core, 21 HTTP
-security, 7 WASM), 44 UI tests, 20 script tests (2 skipped as
-Windows-only), strict clippy, formatting, TypeScript, the embedded release build
-and native/WASM parity. The unmodified HTTP security tests passed against the
-rewritten host, and both Chromium smoke suites passed on the native release
-executable. These are synthetic checks: no real Rivian login was used. Windows
-and macOS results for this change come from the Verify workflow and are not
-inferred from this host.
+The desktop host now delegates every route to the shared `rivian-app` crate. On
+Linux with Rust 1.101.0 and Node 24, `node scripts/verify.mjs` passed: 160 Rust
+tests (72 native API, 17 shared service, 38 core, 21 HTTP security, 5 boundary
+value, 7 WASM), 44 UI tests, 20 script tests (2 skipped as Windows-only), strict
+clippy, formatting, TypeScript, the embedded release build and native/WASM
+parity. The unmodified HTTP security tests passed against the rewritten host,
+and both Chromium smoke suites passed on the native release executable. These
+are synthetic checks: no real Rivian login was used. Windows and macOS were not
+run on this host, and no result for them is recorded here; the Verify workflow
+runs the same script on those platforms for each pushed revision. Packaged
+Windows and macOS builds and real-account checks remain unrun for this change.
 
 The shared service also has a hook that stops the selected-vehicle stream when a
 host hides the interface. No host calls it yet. Its ordering is covered by unit
