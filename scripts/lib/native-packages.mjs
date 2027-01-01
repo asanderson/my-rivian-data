@@ -21,6 +21,21 @@ export function createDiskImage(imageRoot, dmg, { attempts = 5, delayMs = 5000, 
   }
 }
 
+// The same runners also intermittently answer `hdiutil: attach failed - Resource
+// temporarily unavailable` for an image that was just created. A read-only attach
+// changes nothing, so it is safe to repeat.
+export function attachDiskImage(dmg, mount, { attempts = 5, delayMs = 5000, runner = run } = {}) {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return runner('hdiutil', ['attach', '-readonly', '-nobrowse', '-mountpoint', mount, dmg]);
+    } catch (error) {
+      if (attempt >= attempts) throw error;
+      console.log(`hdiutil attach failed (attempt ${attempt} of ${attempts}): ${error.message}; retrying in ${delayMs / 1000}s`);
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, delayMs);
+    }
+  }
+}
+
 export function nativePackages({ staging, output, name, version, revision, signed }) {
   const artifacts = [];
   if (process.platform === 'win32') {
