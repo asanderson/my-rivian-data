@@ -112,7 +112,7 @@ stream or device.
 The interface can now send each local request either over loopback HTTP, as
 before, or as one fixed native command when it runs inside the planned mobile
 app. On Linux with Rust 1.101.0 and Node 24, `node scripts/verify.mjs` passed:
-160 Rust tests, 57 UI tests (13 of them for the new transport and
+160 Rust tests, 59 UI tests (15 of them for the new transport and
 host-specific wording), 20 script tests (2 skipped as Windows-only), strict
 clippy, formatting, TypeScript, the embedded release build and native/WASM
 parity. Both Chromium smoke suites passed unchanged on the native release
