@@ -43,12 +43,13 @@ export const NATIVE_ROUTES: Readonly<Record<string, NativeRoute>> = Object.freez
 
 // Recovery wording differs by host: the desktop app is relaunched from its
 // executable; the Android app opens a new local session in place.
-const COPY = {
+export const COPY = {
   desktop: {
     expired: 'Your session has expired. Relaunch My Rivian Data to continue.',
     expiredAtStart: 'Your session has expired. Relaunch My Rivian Data and use the page it opens.',
     startFailed: 'We could not open your workspace. Keep the app running and try relaunching it.',
     ended: 'Relaunch My Rivian Data to open your workspace again.',
+    closed: 'Relaunch My Rivian Data to open your workspace again.',
     closeFailed: 'The app did not confirm that it stopped. Stop it in its terminal, then relaunch My Rivian Data to open a fresh workspace.',
     endFailed: 'We could not end the session. Try again, or stop the app in its terminal.',
     disconnectFailed: 'We could not disconnect. Stop the app to clear your account session, or try again.',
@@ -57,12 +58,14 @@ const COPY = {
     storeEndRetry: 'Your workspace ended, but the protected credential store could not remove the saved sign-in. Unlock the credential store, relaunch the app, then choose End session again to remove the saved sign-in.',
     tooSlow: 'The local service took too long to respond. Check that the app is still running.',
     oversize: 'The local service returned a response larger than the supported limit.',
+    sampleLoadFailed: 'Check that My Rivian Data is still running, then try again.',
   },
   android: {
     expired: 'Your session has expired. Choose Open a new session to continue.',
     expiredAtStart: 'Your session has expired. Choose Open a new session to continue.',
     startFailed: 'We could not open your workspace. Choose Open a new session, or close and reopen the app.',
     ended: 'Choose Open a new session to use the app again.',
+    closed: 'Open My Rivian Data again to use it.',
     closeFailed: 'The app did not confirm that it closed. Swipe it away from recent apps, then open it again.',
     endFailed: 'We could not end the session. Try again, or swipe the app away from recent apps.',
     disconnectFailed: 'We could not disconnect. Close the app to clear your account session, or try again.',
@@ -71,6 +74,7 @@ const COPY = {
     storeEndRetry: 'Your workspace ended, but the protected credential store could not remove the saved sign-in. Unlock the device, open a new session, then choose End session again to remove the saved sign-in.',
     tooSlow: 'The app took too long to respond. Try again.',
     oversize: 'The app returned a response larger than the supported limit.',
+    sampleLoadFailed: 'Try again. If it keeps failing, close and reopen the app.',
   },
 } as const;
 export type CopyKey = keyof typeof COPY.desktop;
@@ -80,6 +84,9 @@ export function copy(key: CopyKey): string { return COPY[hostKind()][key]; }
 export function interfaceSupported(): boolean {
   return typeof WebAssembly === 'object' && typeof AbortSignal === 'function' && typeof AbortSignal.any === 'function';
 }
+
+// The desktop app sets no browser minimum, so only the mobile app refuses an old WebView.
+export function showsWebViewNotice(): boolean { return hostKind() === 'android' && !interfaceSupported(); }
 
 /** Live updates are foreground-only inside the mobile app. */
 export function stopsLiveUpdatesWhenHidden(): boolean { return hostKind() === 'android'; }

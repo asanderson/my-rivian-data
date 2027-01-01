@@ -3,7 +3,7 @@ import type { ErrorInfo, ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { accountExpired, ApiError, clearSession, readAccountStatus, request, startSession } from './api';
 import { AboutPanel } from './AboutPanel';
-import { copy, hostKind, interfaceSupported } from './host';
+import { copy, hostKind, showsWebViewNotice } from './host';
 import type { AppMode, AccountStatus } from './api';
 import { AccountView } from './AccountView';
 import type { Operation, Vehicle, WasmModule } from './domain';
@@ -190,7 +190,7 @@ function App() {
     <div className="main-shell">
       <header className="topbar"><div className="breadcrumb"><span>{view === 'developer' ? 'Developer tools' : 'Your workspace'}</span><span aria-hidden="true">/</span><strong>{viewLabel}</strong></div><div className="topbar-actions">{ready && vehicles.length > 0 && <div className="vehicle-picker"><label htmlFor="vehicle-select">Vehicle</label><select id="vehicle-select" value={vehicleId} onChange={event => setVehicleId(event.target.value)}>{vehicles.map(vehicle => <option key={vehicle.id} value={vehicle.id}>{vehicle.name}</option>)}</select></div>}{ready && <button className="end-session" onClick={() => void logout()}><Icon name="out" /><span>End session</span></button>}{ready && <button className="end-session close-app" onClick={() => void logout(true)}>Close app</button>}</div></header>
       <main id="main" tabIndex={-1}>
-        {!ready ? <section className="session-panel" aria-live="polite"><Icon name={session === 'loading' || session === 'ending' ? 'leaf' : 'lock'} /><p className="eyebrow">MY RIVIAN DATA</p><h1>{session === 'loading' ? 'Opening your workspace…' : session === 'ending' ? 'Ending your session…' : session === 'close_error' ? 'Close could not be confirmed.' : session === 'closed' ? 'The app has closed.' : session === 'ended' ? 'Your session has ended.' : 'Open a fresh session.'}</h1><p>{session === 'loading' ? 'Connecting to the app on this device.' : session === 'ending' ? 'Closing your workspace.' : session === 'closed' || session === 'ended' ? copy('ended') : sessionError}</p>{sessionError && (session === 'ended' || session === 'closed') && <p role="alert">{sessionError}</p>}{hostKind() === 'android' && (session === 'ended' || session === 'error' || session === 'close_error') && <button className="button button-primary" type="button" onClick={() => window.location.reload()}>Open a new session</button>}<p className="muted">{mode === 'demo' ? 'No Rivian account is connected. This demo uses made-up vehicles and data.' : 'Account information stays in the app on this device until you disconnect or stop it.'}</p></section> : <>
+        {!ready ? <section className="session-panel" aria-live="polite"><Icon name={session === 'loading' || session === 'ending' ? 'leaf' : 'lock'} /><p className="eyebrow">MY RIVIAN DATA</p><h1>{session === 'loading' ? 'Opening your workspace…' : session === 'ending' ? 'Ending your session…' : session === 'close_error' ? 'Close could not be confirmed.' : session === 'closed' ? 'The app has closed.' : session === 'ended' ? 'Your session has ended.' : 'Open a fresh session.'}</h1><p>{session === 'loading' ? 'Connecting to the app on this device.' : session === 'ending' ? 'Closing your workspace.' : session === 'closed' ? copy('closed') : session === 'ended' ? copy('ended') : sessionError}</p>{sessionError && (session === 'ended' || session === 'closed') && <p role="alert">{sessionError}</p>}{hostKind() === 'android' && (session === 'ended' || session === 'error' || session === 'close_error') && <button className="button button-primary" type="button" onClick={() => window.location.reload()}>Open a new session</button>}<p className="muted">{mode === 'demo' ? 'No Rivian account is connected. This demo uses made-up vehicles and data.' : 'Account information stays in the app on this device until you disconnect or stop it.'}</p></section> : <>
           {mode === 'demo' && <div className="demo-notice"><Icon name="shield" /><p><strong>Offline demo</strong> Sample vehicles and data only. No account is connected, and nothing here can change your vehicle.</p></div>}
           {sessionError && <p className="error-message" role="alert">{sessionError}</p>}
           {mode === 'live' && account.state !== 'authenticated' ? <AccountView key={accountRevision} account={account} onChanged={accountChanged} onSessionExpired={expireSession} /> : <>
@@ -208,6 +208,6 @@ function App() {
   </div>;
 }
 
-createRoot(document.getElementById('root')!).render(interfaceSupported()
-  ? <ErrorBoundary><App /></ErrorBoundary>
-  : <main className="fatal"><Icon name="alert" /><h1>This device needs a newer system WebView.</h1><p>Update Android System WebView (or Chrome) from your app store, then open My Rivian Data again.</p></main>);
+createRoot(document.getElementById('root')!).render(showsWebViewNotice()
+  ? <main className="fatal"><Icon name="alert" /><h1>This device needs a newer system WebView.</h1><p>Update Android System WebView (or Chrome) from your app store, then open My Rivian Data again.</p></main>
+  : <ErrorBoundary><App /></ErrorBoundary>);

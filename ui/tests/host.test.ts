@@ -176,3 +176,40 @@ test('native messages that describe the desktop launcher are worded for the mobi
   await assert.rejects(request('/api/vehicles'), (error: unknown) =>
     error instanceof ApiError && error.status === 401 && error.code === 'session_required' && error.message === launch);
 });
+
+test('only the mobile app refuses an outdated WebView', async () => {
+  const { showsWebViewNotice } = await import('../src/host.ts');
+  const original = Object.getOwnPropertyDescriptor(AbortSignal, 'any')!;
+  const removeAny = () => Object.defineProperty(AbortSignal, 'any', { configurable: true, writable: true, value: undefined });
+  try {
+    assert.equal(showsWebViewNotice(), false);
+    removeAny();
+    assert.equal(showsWebViewNotice(), false);
+    native(() => null);
+    assert.equal(showsWebViewNotice(), true);
+    Object.defineProperty(AbortSignal, 'any', original);
+    assert.equal(showsWebViewNotice(), false);
+  } finally { Object.defineProperty(AbortSignal, 'any', original); }
+});
+
+test('desktop wording is exactly what it was before the mobile host existed', async () => {
+  const { COPY, copy } = await import('../src/host.ts');
+  const desktop = {
+    expired: 'Your session has expired. Relaunch My Rivian Data to continue.',
+    expiredAtStart: 'Your session has expired. Relaunch My Rivian Data and use the page it opens.',
+    startFailed: 'We could not open your workspace. Keep the app running and try relaunching it.',
+    ended: 'Relaunch My Rivian Data to open your workspace again.',
+    closed: 'Relaunch My Rivian Data to open your workspace again.',
+    closeFailed: 'The app did not confirm that it stopped. Stop it in its terminal, then relaunch My Rivian Data to open a fresh workspace.',
+    endFailed: 'We could not end the session. Try again, or stop the app in its terminal.',
+    disconnectFailed: 'We could not disconnect. Stop the app to clear your account session, or try again.',
+    fatal: 'Close this page and relaunch My Rivian Data to start a fresh session.',
+    retry: 'Close this page and relaunch My Rivian Data to try again.',
+    storeEndRetry: 'Your workspace ended, but the protected credential store could not remove the saved sign-in. Unlock the credential store, relaunch the app, then choose End session again to remove the saved sign-in.',
+    tooSlow: 'The local service took too long to respond. Check that the app is still running.',
+    oversize: 'The local service returned a response larger than the supported limit.',
+    sampleLoadFailed: 'Check that My Rivian Data is still running, then try again.',
+  } as const;
+  assert.deepEqual(Object.keys(COPY.desktop).sort(), Object.keys(desktop).sort());
+  for (const key of Object.keys(desktop) as (keyof typeof desktop)[]) assert.equal(copy(key), desktop[key], key);
+});
