@@ -293,46 +293,106 @@ async fn generic_execution_cannot_send_a_change_or_an_unknown_operation() {
 }
 
 #[tokio::test]
-async fn suspension_stops_a_start_that_was_in_flight() {
+async fn stream_start_rechecks_the_session_and_never_survives_a_suspension() {
+    use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+
     let service = AppService::<()>::live_session_only();
     // Without a local session there is nothing to suspend.
     service.suspend_telemetry().await;
     let admission = open(&service, ());
-    let (_, telemetry, _) = service.native(admission).unwrap();
+    let (started, stopped) = (AtomicUsize::new(0), AtomicUsize::new(0));
+    let counts = || (started.load(SeqCst), stopped.load(SeqCst));
+    let start = |()| async {
+        started.fetch_add(1, SeqCst);
+        Ok::<(), ServiceError>(())
+    };
+    let stop = || async {
+        stopped.fetch_add(1, SeqCst);
+    };
+    let ready = || async { Ok::<(), ServiceError>(()) };
 
-    // A start that completes with no suspension releases its first snapshot.
-    let before = service.suspensions(admission).unwrap();
-    let released = service
-        .started_stream(admission, before, &telemetry)
+    // Undisturbed: the stream starts and is left running.
+    service
+        .guarded_start(admission, ready(), start, stop)
         .await
         .unwrap();
-    assert_eq!(released["state"], "stopped");
+    assert_eq!(counts(), (1, 0));
 
-    // The host suspends the interface while a start is in flight.
-    let before = service.suspensions(admission).unwrap();
-    service.suspend_telemetry().await;
-    assert_eq!(service.suspensions(admission).unwrap(), before + 1);
+    // The host suspends the interface while credentials are being fetched:
+    // no stream is started.
+    let suspended_fetch = async {
+        service.suspend_telemetry().await;
+        Ok::<(), ServiceError>(())
+    };
     let refused = service
-        .started_stream(admission, before, &telemetry)
+        .guarded_start(admission, suspended_fetch, start, stop)
         .await
         .unwrap_err();
     assert_eq!(
         (refused.status(), refused.code()),
         (503, "telemetry_suspended")
     );
-    assert_eq!(
-        service.telemetry_snapshot(admission).await.unwrap()["state"],
-        "stopped"
-    );
+    assert_eq!(counts(), (1, 0));
 
-    // A start admitted after the suspension is not affected by it.
-    let after = service.suspensions(admission).unwrap();
-    assert!(
-        service
-            .started_stream(admission, after, &telemetry)
-            .await
-            .is_ok()
+    // The host suspends while the stream is starting: the stream is stopped.
+    let admission = service.admit().unwrap();
+    let suspended_start = |()| async {
+        started.fetch_add(1, SeqCst);
+        service.suspend_telemetry().await;
+        Ok::<(), ServiceError>(())
+    };
+    let refused = service
+        .guarded_start(admission, ready(), suspended_start, stop)
+        .await
+        .unwrap_err();
+    assert_eq!(refused.code(), "telemetry_suspended");
+    assert_eq!(counts(), (2, 1));
+
+    // A request admitted after the suspension starts normally.
+    let admission = service.admit().unwrap();
+    service
+        .guarded_start(admission, ready(), start, stop)
+        .await
+        .unwrap();
+    assert_eq!(counts(), (3, 1));
+
+    // Credentials are refused: nothing starts.
+    let refused_fetch = async { Err::<(), _>(ServiceError::account_changed()) };
+    let failed = service
+        .guarded_start(admission, refused_fetch, start, stop)
+        .await
+        .unwrap_err();
+    assert_eq!(failed.code(), "account_auth_required");
+    assert_eq!(counts(), (3, 1));
+
+    // The local session ends while credentials are being fetched: nothing starts.
+    let ending_fetch = async { service.close_session(admission) };
+    let ended = service
+        .guarded_start(admission, ending_fetch, start, stop)
+        .await
+        .unwrap_err();
+    assert_eq!(ended.code(), "session_required");
+    assert_eq!(counts(), (3, 1));
+
+    // The local session expires while credentials are being fetched, before
+    // any sweep has removed it: nothing starts.
+    let expiring = AppService::<()>::with_lifetimes(
+        Mode::Live,
+        false,
+        Duration::from_millis(40),
+        Duration::from_secs(60),
     );
+    let admission = open(&expiring, ());
+    let slow_fetch = async {
+        tokio::time::sleep(Duration::from_millis(60)).await;
+        Ok::<(), ServiceError>(())
+    };
+    let expired = expiring
+        .guarded_start(admission, slow_fetch, start, stop)
+        .await
+        .unwrap_err();
+    assert_eq!(expired.code(), "session_required");
+    assert_eq!(counts(), (3, 1));
 }
 
 #[tokio::test]
