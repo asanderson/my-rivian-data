@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ApiError, request } from './api';
+import { stopsLiveUpdatesWhenHidden } from './host';
 import { createTelemetryPoller, readTelemetrySnapshot, telemetryAuthenticationExpired } from './telemetry';
 import type { TelemetrySnapshot } from './telemetry';
 
@@ -21,6 +22,14 @@ export function useTelemetry(vehicleId: string, accountKey: number, eligible: bo
   const key = `${accountKey}:${vehicleId}:${eligible}:${enabled}`;
   const active = loaded?.key === key ? loaded : null;
   useEffect(() => { setEnabled(false); }, [accountKey]);
+  // Inside the mobile app, leaving the foreground ends live updates; the
+  // owner starts them again on return. The native core stops the stream too.
+  useEffect(() => {
+    if (!stopsLiveUpdatesWhenHidden()) return;
+    const stop = () => { if (document.visibilityState === 'hidden') setEnabled(false); };
+    document.addEventListener('visibilitychange', stop);
+    return () => document.removeEventListener('visibilitychange', stop);
+  }, []);
   useEffect(() => {
     if (!eligible || !enabled || !vehicleId) return;
     let closed = false;

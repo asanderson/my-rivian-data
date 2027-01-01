@@ -1,6 +1,6 @@
 import { readVaultStatus } from './account-data.ts';
 import type { VaultStatus } from './account-data.ts';
-import { hostKind, nativeInvoke, NATIVE_ROUTES } from './host.ts';
+import { copy, hostKind, nativeInvoke, nativeMessage, NATIVE_ROUTES } from './host.ts';
 
 export interface ApiResponse<T> {
   body: T;
@@ -37,7 +37,6 @@ export function clearSession(): void {
 }
 
 const MAX_REPLY_BYTES = 3 * 1_048_576;
-const OVERSIZE_MESSAGE = 'The local service returned a response larger than the supported limit.';
 
 async function boundedBody(response: Response): Promise<string> {
   const reader = response.body?.getReader();
@@ -51,7 +50,7 @@ async function boundedBody(response: Response): Promise<string> {
       bytes += value.byteLength;
       if (bytes > MAX_REPLY_BYTES) {
         await reader.cancel();
-        throw new Error(OVERSIZE_MESSAGE);
+        throw new Error(copy('oversize'));
       }
       chunks.push(value);
     }
@@ -104,12 +103,12 @@ async function sendNative(path: string, body: unknown, signal: AbortSignal): Pro
     if (failure instanceof DOMException && failure.name === 'AbortError') throw failure;
     const row = failure as { status?: unknown; code?: unknown; message?: unknown } | null;
     if (row && typeof row === 'object' && typeof row.status === 'number' && typeof row.code === 'string' && typeof row.message === 'string') {
-      return { status: row.status, raw: JSON.stringify({ error: { code: row.code, message: row.message } }) };
+      return { status: row.status, raw: JSON.stringify({ error: { code: row.code, message: nativeMessage(row.code, row.message) } }) };
     }
     // Access-control refusals and bridge failures are not owner data. Keep them generic.
     return { status: 500, raw: JSON.stringify({ error: { code: 'request_failed', message: 'The app could not complete this request.' } }) };
   }
-  if (new TextEncoder().encode(raw).byteLength > MAX_REPLY_BYTES) throw new Error(OVERSIZE_MESSAGE);
+  if (new TextEncoder().encode(raw).byteLength > MAX_REPLY_BYTES) throw new Error(copy('oversize'));
   return { status: 200, raw };
 }
 
@@ -133,7 +132,7 @@ async function performRequest<T>(path: string, body: unknown, includeErrorRespon
     return details;
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') {
-      throw new Error('The local service took too long to respond. Check that the app is still running.');
+      throw new Error(copy('tooSlow'));
     }
     throw error;
   } finally { window.clearTimeout(timer); }

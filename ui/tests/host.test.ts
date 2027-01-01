@@ -128,3 +128,51 @@ test('every local route the interface uses has exactly one native command', () =
   const commands = Object.values(NATIVE_ROUTES).map(route => route.command);
   assert.equal(new Set(commands).size, commands.length);
 });
+
+// ---- Android presentation ----
+test('recovery wording and foreground-only live updates follow the host', async () => {
+  const { copy, interfaceSupported, stopsLiveUpdatesWhenHidden } = await import('../src/host.ts');
+  assert.equal(copy('expired'), 'Your session has expired. Relaunch My Rivian Data to continue.');
+  assert.equal(stopsLiveUpdatesWhenHidden(), false);
+  assert.equal(interfaceSupported(), true);
+  native(() => null);
+  assert.equal(copy('expired'), 'Your session has expired. Choose Open a new session to continue.');
+  assert.doesNotMatch(copy('closeFailed'), /terminal/);
+  assert.doesNotMatch(copy('endFailed'), /terminal/);
+  assert.equal(stopsLiveUpdatesWhenHidden(), true);
+});
+
+test('native messages that describe the desktop launcher are worded for the mobile app', async () => {
+  const { copy } = await import('../src/host.ts');
+  const slow = 'The local service took too long to respond. Check that the app is still running.';
+  const oversize = 'The local service returned a response larger than the supported limit.';
+  assert.equal(copy('tooSlow'), slow);
+  assert.equal(copy('oversize'), oversize);
+
+  const launch = 'Launch the application again to establish a local session.';
+  const sample = 'Rivian account access is unavailable in sample mode. Restart without --demo to sign in.';
+  const failsWith = async (status: number, code: string, message: string, expected: string) => {
+    native(() => { throw { status, code, message }; });
+    await assert.rejects(request('/api/vehicles'), (error: unknown) =>
+      error instanceof ApiError && error.status === status && error.code === code && error.message === expected);
+  };
+  await failsWith(401, 'session_required', launch, 'Your session has ended. Choose Open a new session to continue.');
+  await failsWith(400, 'demo_mode', sample, 'Rivian account access is unavailable in sample mode. Open My Rivian Data (not the Sample entry) to sign in.');
+  await failsWith(401, 'account_auth_required', launch, launch);
+  await failsWith(400, 'constructor', sample, sample);
+
+  native(() => { throw { status: 401, code: 'session_required', message: launch }; });
+  await assert.rejects(requestWithDetails('/api/execute', { operation_id: 'a', variables: {} }), (error: unknown) =>
+    error instanceof ApiError && error.response?.rawBody ===
+      '{"error":{"code":"session_required","message":"Your session has ended. Choose Open a new session to continue."}}');
+
+  native(() => ({}));
+  await assert.rejects(request('/api/catalog', undefined, AbortSignal.abort()), { message: 'The app took too long to respond. Try again.' });
+  native(() => 'x'.repeat(3 * 1_048_576 + 1));
+  await assert.rejects(request('/api/catalog'), { message: 'The app returned a response larger than the supported limit.' });
+
+  Reflect.deleteProperty(globalThis, '__TAURI_INTERNALS__');
+  globalThis.fetch = async () => new Response(JSON.stringify({ error: { code: 'session_required', message: launch } }), { status: 401 });
+  await assert.rejects(request('/api/vehicles'), (error: unknown) =>
+    error instanceof ApiError && error.status === 401 && error.code === 'session_required' && error.message === launch);
+});
