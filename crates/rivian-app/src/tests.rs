@@ -293,15 +293,76 @@ async fn generic_execution_cannot_send_a_change_or_an_unknown_operation() {
 }
 
 #[tokio::test]
-async fn suspending_telemetry_without_a_stream_or_session_is_harmless() {
+async fn suspension_stops_a_start_that_was_in_flight() {
     let service = AppService::<()>::live_session_only();
+    // Without a local session there is nothing to suspend.
     service.suspend_telemetry().await;
     let admission = open(&service, ());
+    let (_, telemetry, _) = service.native(admission).unwrap();
+
+    // A start that completes with no suspension releases its first snapshot.
+    let before = service.suspensions(admission).unwrap();
+    let released = service
+        .started_stream(admission, before, &telemetry)
+        .await
+        .unwrap();
+    assert_eq!(released["state"], "stopped");
+
+    // The host suspends the interface while a start is in flight.
+    let before = service.suspensions(admission).unwrap();
     service.suspend_telemetry().await;
+    assert_eq!(service.suspensions(admission).unwrap(), before + 1);
+    let refused = service
+        .started_stream(admission, before, &telemetry)
+        .await
+        .unwrap_err();
+    assert_eq!(
+        (refused.status(), refused.code()),
+        (503, "telemetry_suspended")
+    );
     assert_eq!(
         service.telemetry_snapshot(admission).await.unwrap()["state"],
         "stopped"
     );
+
+    // A start admitted after the suspension is not affected by it.
+    let after = service.suspensions(admission).unwrap();
+    assert!(
+        service
+            .started_stream(admission, after, &telemetry)
+            .await
+            .is_ok()
+    );
+}
+
+#[tokio::test]
+async fn closing_or_expiring_a_session_revokes_its_native_client() {
+    let service = AppService::<()>::live_session_only();
+    let admission = open(&service, ());
+    let (client, _, epoch) = service.native(admission).unwrap();
+    assert_eq!(client.authorization_epoch(), epoch);
+    service.close_session(admission).unwrap();
+    assert_ne!(client.authorization_epoch(), epoch);
+
+    let expiring = AppService::<()>::with_lifetimes(
+        Mode::Live,
+        false,
+        Duration::from_millis(40),
+        Duration::from_secs(60),
+    );
+    let admission = open(&expiring, ());
+    let (client, _, epoch) = expiring.native(admission).unwrap();
+    tokio::time::sleep(Duration::from_millis(60)).await;
+    expiring.expire_sessions();
+    assert_ne!(client.authorization_epoch(), epoch);
+}
+
+#[test]
+fn sample_mode_never_enables_remembered_sign_in() {
+    let service =
+        AppService::<()>::with_lifetimes(Mode::Demo, true, SESSION_IDLE, SESSION_LIFETIME);
+    assert!(!service.inner.remember);
+    assert!(service.open_session(()).unwrap().restore.is_none());
 }
 
 #[test]

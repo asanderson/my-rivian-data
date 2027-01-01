@@ -108,6 +108,8 @@ struct Session<H> {
     client: Option<Arc<LiveClient>>,
     telemetry: Arc<TelemetryService>,
     confirmations: Confirmations,
+    /// Host suspensions seen by this session; a start in flight compares it.
+    suspensions: u64,
     created_at: Instant,
     last_used: Instant,
 }
@@ -213,6 +215,7 @@ impl<H> AppService<H> {
             client: client.clone(),
             telemetry: Arc::new(TelemetryService::new()),
             confirmations: Confirmations::default(),
+            suspensions: 0,
             created_at: now,
             last_used: now,
         };
@@ -539,14 +542,50 @@ impl<H> AppService<H> {
         vehicle_id: &str,
     ) -> Result<Value, ServiceError> {
         let (client, telemetry, epoch) = self.native(admission)?;
+        // Captured before any await: a suspension that arrives while this
+        // start is in flight must still leave no stream running.
+        let suspensions = self.suspensions(admission)?;
         let credentials = client
             .subscription_credentials_at_epoch(vehicle_id, epoch)
             .await
             .map_err(ServiceError::from_upstream)?;
+        // The local session may have ended or expired while credentials were fetched.
+        self.still_open(admission)?;
         telemetry
             .start(credentials)
             .await
             .map_err(ServiceError::from_upstream)?;
+        self.started_stream(admission, suspensions, &telemetry)
+            .await
+    }
+
+    /// How many times the host has suspended the interface in this session.
+    fn suspensions(&self, admission: Admission) -> Result<u64, ServiceError> {
+        let state = self.lock()?;
+        state
+            .session
+            .as_ref()
+            .filter(|session| session.id == admission.session)
+            .map(|session| session.suspensions)
+            .ok_or_else(ServiceError::unauthorized)
+    }
+
+    /// Release a started stream's first snapshot, unless the host suspended
+    /// the interface while the start was in flight: then stop the stream.
+    async fn started_stream(
+        &self,
+        admission: Admission,
+        suspensions: u64,
+        telemetry: &TelemetryService,
+    ) -> Result<Value, ServiceError> {
+        if self.suspensions(admission)? != suspensions {
+            telemetry.stop().await;
+            return Err(ServiceError::new(
+                ErrorKind::Unavailable,
+                "telemetry_suspended",
+                "Live updates stopped because the app left the foreground. Start them again.",
+            ));
+        }
         self.still_open(admission)?;
         Ok(json!(telemetry.snapshot().await))
     }
@@ -588,13 +627,14 @@ impl<H> AppService<H> {
     }
 
     /// Host lifecycle hook: the interface is no longer visible, so stop the
-    /// selected-vehicle stream. Not an owner request, so it needs no admission.
+    /// selected-vehicle stream, including one whose start is still in flight.
+    /// Not an owner request, so it needs no admission.
     pub async fn suspend_telemetry(&self) {
-        let telemetry = self.lock().ok().and_then(|state| {
-            state
-                .session
-                .as_ref()
-                .map(|session| session.telemetry.clone())
+        let telemetry = self.lock().ok().and_then(|mut state| {
+            state.session.as_mut().map(|session| {
+                session.suspensions = session.suspensions.wrapping_add(1);
+                session.telemetry.clone()
+            })
         });
         if let Some(telemetry) = telemetry {
             telemetry.stop().await;
