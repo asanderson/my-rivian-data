@@ -115,8 +115,9 @@ app. On Linux with Rust 1.101.0 and Node 24, `node scripts/verify.mjs` passed:
 160 Rust tests, 62 UI tests (18 of them for the new transport and
 host-specific wording), 21 script tests (2 skipped as Windows-only), strict
 clippy, formatting, TypeScript, the embedded release build and native/WASM
-parity. Both Chromium smoke suites passed unchanged on the native release
-executable, and the desktop page does not request the bridge chunk.
+parity. Both Chromium smoke suites passed on the native release executable;
+their existing steps are unchanged, and they now also assert that the desktop
+page does not request the bridge chunk.
 
 No mobile host exists yet. Unit tests with a stand-in bridge cover the
 native-command path (routing, argument shape, failures, cancellation, limits),

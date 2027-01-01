@@ -10,7 +10,7 @@
 
 **Spec:** [`docs/superpowers/specs/2027-01-01-android-app-design.md`](../../specs/2027-01-01-android-app-design.md) · **Index:** [`2027-01-01-android-app.md`](../2027-01-01-android-app.md)
 
-> **Before Task 4:** read [Carried forward from the Phase A reviews](../2027-01-01-android-app.md#carried-forward-from-the-phase-a-reviews) in the index. It lists decisions the reviews left for this phase.
+> **Status: implemented.** Tasks 3 and 4 are done and reviewed. The committed code supersedes the code blocks in this file; do not copy from them. [As built](#as-built) lists what review changed.
 
 ## Global Constraints
 
@@ -61,12 +61,12 @@ in its own 0.09 kB chunk, and both Chromium smoke suites pass on the desktop hos
   - `nativeInvoke(): Promise<(command, args?) => Promise<unknown>>`
   - Unchanged exports of `api.ts`. `LocalSession.csrf_token` becomes optional. On Android, `startSession()` ignores its argument and calls `/api/session` (command `local_session`). A body is sent as the single command argument `{ body }`.
 
-- [ ] **Step 1: Add the bridge package at an exact version**
+- [x] **Step 1: Add the bridge package at an exact version**
 
 Run: `npm install --prefix ui --save-exact @tauri-apps/api@2.13.0`
 Expected: `ui/package.json` gains `"@tauri-apps/api": "2.13.0"` under `dependencies` and the lock file is updated.
 
-- [ ] **Step 2: Write the failing tests**
+- [x] **Step 2: Write the failing tests**
 
 <details>
 <summary><code>ui/tests/host.test.ts</code> (96 lines)</summary>
@@ -172,12 +172,12 @@ test('every local route the interface uses has exactly one native command', () =
 
 </details>
 
-- [ ] **Step 3: Run the tests to verify they fail**
+- [x] **Step 3: Run the tests to verify they fail**
 
 Run: `npm test --prefix ui`
 Expected: FAIL. `tests/host.test.ts` cannot resolve `../src/host.ts`.
 
-- [ ] **Step 4: Add host detection and the route table**
+- [x] **Step 4: Add host detection and the route table**
 
 <details>
 <summary><code>ui/src/host.ts</code> (42 lines)</summary>
@@ -229,7 +229,7 @@ export const NATIVE_ROUTES: Readonly<Record<string, NativeRoute>> = Object.freez
 
 </details>
 
-- [ ] **Step 5: Split the request path into HTTP and native transports**
+- [x] **Step 5: Split the request path into HTTP and native transports**
 
 Apply this change to `ui/src/api.ts`. The HTTP branch is the previous code moved into `sendHttp`; error handling, limits and timeouts are shared.
 
@@ -366,12 +366,12 @@ index d1911c7..e4cdb2d 100644
 
 </details>
 
-- [ ] **Step 6: Run the checks**
+- [x] **Step 6: Run the checks**
 
 Run: `npm run typecheck --prefix ui && npm test --prefix ui`
 Expected: `tsc --noEmit` prints no errors; the test summary shows `tests 51`, `pass 51`, `fail 0`.
 
-- [ ] **Step 7: Retain the bridge package notices**
+- [x] **Step 7: Retain the bridge package notices**
 
 ```bash
 mkdir -p docs/dependency-licenses/npm-tauri-apps-api-2.13.0
@@ -386,12 +386,12 @@ In `docs/THIRD-PARTY-NOTICES.md`, add this row after the last `npm: @rolldown/..
 
 and replace the sentence `The bundled React/react-dom/scheduler runtime notices are included.` with `The bundled React/react-dom/scheduler runtime and Tauri API bridge notices are included.`
 
-- [ ] **Step 8: Confirm the desktop app is unchanged**
+- [x] **Step 8: Confirm the desktop app is unchanged**
 
 Run: `node scripts/verify.mjs && npm run test:browser --prefix ui`
 Expected: `Build and verification passed on this host.` and two `PASS:` lines. `ui/dist/assets/` contains a small `core-*.js` chunk that the desktop page never requests.
 
-- [ ] **Step 9: Commit**
+- [x] **Step 9: Commit**
 
 ```bash
 git add ui/package.json ui/package-lock.json ui/src/host.ts ui/src/api.ts ui/tests/host.test.ts docs/THIRD-PARTY-NOTICES.md docs/dependency-licenses/npm-tauri-apps-api-2.13.0
@@ -412,7 +412,7 @@ git commit -m "Route interface requests through HTTP or fixed native commands"
   - `<AboutPanel />`, rendered only on Android
   - On Android, ended, expired and failed-start screens show **Open a new session**, which reloads the interface so `local_session` opens a fresh session.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 Append to `ui/tests/host.test.ts`:
 
@@ -436,12 +436,12 @@ test('recovery wording and foreground-only live updates follow the host', async 
 
 </details>
 
-- [ ] **Step 2: Run the test to verify it fails**
+- [x] **Step 2: Run the test to verify it fails**
 
 Run: `npm test --prefix ui`
 Expected: FAIL in `recovery wording and foreground-only live updates follow the host`: `copy is not a function`.
 
-- [ ] **Step 3: Add the host-specific wording and checks**
+- [x] **Step 3: Add the host-specific wording and checks**
 
 Append to `ui/src/host.ts`:
 
@@ -491,7 +491,7 @@ export function stopsLiveUpdatesWhenHidden(): boolean { return hostKind() === 'a
 
 </details>
 
-- [ ] **Step 4: Add the About panel**
+- [x] **Step 4: Add the About panel**
 
 <details>
 <summary><code>ui/src/AboutPanel.tsx</code> (31 lines)</summary>
@@ -532,7 +532,7 @@ export function AboutPanel() {
 
 </details>
 
-- [ ] **Step 5: Use the wording, the new-session control, the version check and foreground-only live updates**
+- [x] **Step 5: Use the wording, the new-session control, the version check and foreground-only live updates**
 
 <details>
 <summary><code>git diff -- ui/src/main.tsx ui/src/OwnerView.tsx ui/src/useTelemetry.ts</code> (136 lines)</summary>
@@ -678,14 +678,72 @@ index a490f1a..5acd81c 100644
 
 </details>
 
-- [ ] **Step 6: Run the checks**
+- [x] **Step 6: Run the checks**
 
 Run: `npm run typecheck --prefix ui && npm test --prefix ui && node scripts/verify.mjs && npm run test:browser --prefix ui`
 Expected: test summary `tests 52`, `pass 52`, `fail 0`; `Build and verification passed on this host.`; two `PASS:` lines. The desktop wording is unchanged, so the smoke suites need no edits.
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add ui/src ui/tests/host.test.ts
 git commit -m "Adapt recovery wording, session reopening and live updates to the host"
 ```
+
+---
+
+## As built
+
+Tasks 3 and 4 were implemented on 2027-01-01 with a fresh subagent per task, a
+review after each task and a review of the whole phase. The code blocks above
+are the plan as first written. The committed code differs from them as follows.
+
+**Defects in the plan's code, found by the task reviews:**
+
+- A request that was already cancelled was still sent to native code, and its
+  failure could go unhandled. `abortable` now takes a function that starts the
+  work, and the bridge import goes through it too, so nothing is loaded or
+  dispatched once the request is cancelled or timed out.
+- The outdated-WebView notice was shown on every host, so a desktop browser
+  without `AbortSignal.any` would have lost the app. It is now shown only inside
+  the mobile app (`showsWebViewNotice()`).
+
+**Hardening of the native path:**
+
+- Only a cancellation passes through unchanged; any other bridge failure becomes
+  the generic `request_failed` reply. A failure counts as a service error only
+  when its status is an integer from 400 to 599.
+- The reply limit is measured in UTF-8 bytes, as on desktop, and covers failures
+  as well as successes.
+- The route table is read with an own-property check.
+
+**Wording beyond the plan's table:**
+
+- Keys `closed`, `sampleLoadFailed`, `tooSlow` and `oversize`.
+- `nativeMessage()` words the native `session_required` and `demo_mode` messages
+  for the mobile app (left for this task by the Phase A reviews). Desktop shows
+  the native messages unchanged.
+
+**Tests:**
+
+- The interface has 62 tests, not the 52 in Task 4, Step 6. They include
+  one that locks every desktop string and the key set, one that keeps desktop
+  launch instructions out of the mobile wording, and cancellation before and
+  after dispatch.
+- The sign-in paths in `AccountView.tsx` are whole literals, so the route test
+  covers them.
+- Both Chromium smoke suites now also assert that the desktop page shows no
+  Open a new session button and no About panel, and requests exactly one script
+  under `/assets/`.
+
+**Also in this phase:** the macOS package check retries `hdiutil attach`, as the
+packaging step already retried `hdiutil create`. CI hit that intermittent
+refusal on this branch; the change is unrelated to the interface.
+
+**Not covered by any automated test:** the About panel, the Open a new session
+control, the WebView notice as rendered, and the listener that stops live
+updates when the page is hidden. None of this phase has run inside an Android
+WebView or on a device.
+
+**Verification:** recorded in [`docs/STATUS.md`](../../../STATUS.md) under
+"Interface transport seam".

@@ -95,7 +95,7 @@ secrets there, which preserves today's single-lock check. The mobile host uses `
 | Account epoch captured before the body is read; rechecked before dispatch and before results are released | Reject stale or cross-account work | Same code. The epoch is captured at command entry |
 | Fixed catalog, exact-document admission, one-use rename confirmation | No proxy, no unreviewed write | Same code |
 | 32 KiB body limit and bounded variables | Bounded input | Same bound applied to the parsed command body; same core validation |
-| Restrictive CSP | Bundled scripts only | Same directives; `connect-src` allows only the in-process bridge |
+| Restrictive CSP | Bundled scripts only | Same directives; `connect-src` allows the app's own bundled assets (the WASM module is fetched from them) and the in-process bridge, and no network origin |
 | OS credential store, opt-in only, no plaintext or mock fallback | Protected remembered sign-in | Android Keystore-encrypted entry, opt-in only, no fallback; excluded from backup and device transfer |
 | `--demo` chosen at process launch | A request can never switch modes | The launcher entry fixes the mode when the process starts |
 

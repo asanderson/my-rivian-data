@@ -10,7 +10,7 @@
 
 **Spec:** [`docs/superpowers/specs/2027-01-01-android-app-design.md`](../../specs/2027-01-01-android-app-design.md) · **Index:** [`2027-01-01-android-app.md`](../2027-01-01-android-app.md)
 
-> **Before Task 5:** read [Carried forward from the Phase A reviews](../2027-01-01-android-app.md#carried-forward-from-the-phase-a-reviews) in the index. It lists decisions the reviews left for this phase.
+> **Before Task 5:** read [Carried forward from the Phase A reviews](../2027-01-01-android-app.md#carried-forward-from-the-phase-a-reviews) and [from the Phase B reviews](../2027-01-01-android-app.md#carried-forward-from-the-phase-b-reviews) in the index. They list decisions and one correction that the reviews left for this phase.
 
 ## Global Constraints
 
@@ -387,7 +387,7 @@ pub const COMMANDS: &[&str] = &[
       { "label": "main", "title": "My Rivian Data" }
     ],
     "security": {
-      "csp": "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src ipc: http://ipc.localhost; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+      "csp": "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' ipc: http://ipc.localhost; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
       "capabilities": ["main"]
     }
   },
