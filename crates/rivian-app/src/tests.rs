@@ -356,6 +356,30 @@ async fn stream_start_rechecks_the_session_and_never_survives_a_suspension() {
         .unwrap();
     assert_eq!(counts(), (3, 1));
 
+    // The host suspends after the request was admitted but before its start
+    // runs: the count recorded at admission still catches it.
+    let admission = service.admit().unwrap();
+    service.suspend_telemetry().await;
+    let refused = service
+        .guarded_start(admission, ready(), start, stop)
+        .await
+        .unwrap_err();
+    assert_eq!(refused.code(), "telemetry_suspended");
+    assert_eq!(counts(), (3, 1));
+
+    // The stream fails to start: the failure is returned and nothing is stopped.
+    let admission = service.admit().unwrap();
+    let failing_start = |()| async {
+        started.fetch_add(1, SeqCst);
+        Err::<(), _>(ServiceError::internal())
+    };
+    let failed = service
+        .guarded_start(admission, ready(), failing_start, stop)
+        .await
+        .unwrap_err();
+    assert_eq!(failed.code(), "internal_error");
+    assert_eq!(counts(), (4, 1));
+
     // Credentials are refused: nothing starts.
     let refused_fetch = async { Err::<(), _>(ServiceError::account_changed()) };
     let failed = service
@@ -363,7 +387,7 @@ async fn stream_start_rechecks_the_session_and_never_survives_a_suspension() {
         .await
         .unwrap_err();
     assert_eq!(failed.code(), "account_auth_required");
-    assert_eq!(counts(), (3, 1));
+    assert_eq!(counts(), (4, 1));
 
     // The local session ends while credentials are being fetched: nothing starts.
     let ending_fetch = async { service.close_session(admission) };
@@ -372,7 +396,7 @@ async fn stream_start_rechecks_the_session_and_never_survives_a_suspension() {
         .await
         .unwrap_err();
     assert_eq!(ended.code(), "session_required");
-    assert_eq!(counts(), (3, 1));
+    assert_eq!(counts(), (4, 1));
 
     // The local session expires while credentials are being fetched, before
     // any sweep has removed it: nothing starts.
@@ -392,7 +416,28 @@ async fn stream_start_rechecks_the_session_and_never_survives_a_suspension() {
         .await
         .unwrap_err();
     assert_eq!(expired.code(), "session_required");
-    assert_eq!(counts(), (3, 1));
+    assert_eq!(counts(), (4, 1));
+
+    // The local session expires while the stream is starting: the caller is
+    // not told the start succeeded.
+    let expiring = AppService::<()>::with_lifetimes(
+        Mode::Live,
+        false,
+        Duration::from_millis(150),
+        Duration::from_secs(60),
+    );
+    let admission = open(&expiring, ());
+    let slow_start = |()| async {
+        started.fetch_add(1, SeqCst);
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        Ok::<(), ServiceError>(())
+    };
+    let expired = expiring
+        .guarded_start(admission, ready(), slow_start, stop)
+        .await
+        .unwrap_err();
+    assert_eq!(expired.code(), "session_required");
+    assert_eq!(counts(), (5, 1));
 }
 
 #[tokio::test]
@@ -407,12 +452,12 @@ async fn closing_or_expiring_a_session_revokes_its_native_client() {
     let expiring = AppService::<()>::with_lifetimes(
         Mode::Live,
         false,
-        Duration::from_millis(40),
+        Duration::from_millis(150),
         Duration::from_secs(60),
     );
     let admission = open(&expiring, ());
     let (client, _, epoch) = expiring.native(admission).unwrap();
-    tokio::time::sleep(Duration::from_millis(60)).await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
     expiring.expire_sessions();
     assert_ne!(client.authorization_epoch(), epoch);
 }
