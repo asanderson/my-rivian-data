@@ -101,7 +101,7 @@ async function sendNative(path: string, body: unknown, signal: AbortSignal): Pro
     const invoke = await nativeInvoke();
     raw = JSON.stringify(await abortable(() => invoke(route.command, route.body ? { body } : undefined), signal) ?? null);
   } catch (failure) {
-    if (failure instanceof DOMException) throw failure;
+    if (failure instanceof DOMException && failure.name === 'AbortError') throw failure;
     const row = failure as { status?: unknown; code?: unknown; message?: unknown } | null;
     if (row && typeof row === 'object' && typeof row.status === 'number' && typeof row.code === 'string' && typeof row.message === 'string') {
       return { status: row.status, raw: JSON.stringify({ error: { code: row.code, message: row.message } }) };
@@ -109,7 +109,7 @@ async function sendNative(path: string, body: unknown, signal: AbortSignal): Pro
     // Access-control refusals and bridge failures are not owner data. Keep them generic.
     return { status: 500, raw: JSON.stringify({ error: { code: 'request_failed', message: 'The app could not complete this request.' } }) };
   }
-  if (raw.length > MAX_REPLY_BYTES) throw new Error(OVERSIZE_MESSAGE);
+  if (new TextEncoder().encode(raw).byteLength > MAX_REPLY_BYTES) throw new Error(OVERSIZE_MESSAGE);
   return { status: 200, raw };
 }
 

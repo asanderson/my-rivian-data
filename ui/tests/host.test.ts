@@ -53,6 +53,12 @@ test('native failures surface as the same ApiError the desktop host produces', a
     error instanceof ApiError && error.status === 500 && error.code === 'request_failed' && !error.message.includes('not allowed'));
 });
 
+test('bridge failures other than cancellation stay generic', async () => {
+  native(() => { throw new DOMException('internal detail', 'DataCloneError'); });
+  await assert.rejects(request('/api/catalog'), (error: unknown) =>
+    error instanceof ApiError && error.status === 500 && error.code === 'request_failed' && !error.message.includes('internal detail'));
+});
+
 test('unlisted paths and mismatched methods are never sent to native code', async () => {
   const calls = native(() => ({}));
   await assert.rejects(request('/api/bootstrap', { token: 'x' }), /not available in the app/);
@@ -73,12 +79,16 @@ test('the mobile session needs no launcher capability and stores nothing in the 
   await assert.rejects(startSession(null), /supported session/);
 });
 
-test('a cancelled view does not wait for a native reply', async () => {
-  native(() => new Promise(() => { /* never settles */ }));
+test('a cancelled view does not wait for a native reply', { timeout: 5000 }, async () => {
+  let dispatched = () => {};
+  const invoked = new Promise<void>(resolve => { dispatched = resolve; });
+  const calls = native(() => { dispatched(); return new Promise(() => { /* never settles */ }); });
   const controller = new AbortController();
   const pending = request('/api/telemetry', undefined, controller.signal);
+  await invoked;
   controller.abort();
   await assert.rejects(pending, /took too long to respond/);
+  assert.deepEqual(calls.map(call => call.command), ['telemetry_snapshot']);
 });
 
 test('a request cancelled before dispatch never reaches native code', async () => {
@@ -99,6 +109,11 @@ test('an oversized native reply is refused', async () => {
   await assert.rejects(request('/api/catalog'), /larger than the supported limit/);
 });
 
+test('the native reply limit counts bytes', async () => {
+  native(() => 'é'.repeat(2 * 1_048_576));
+  await assert.rejects(request('/api/catalog'), /larger than the supported limit/);
+});
+
 test('every local route the interface uses has exactly one native command', () => {
   const used = new Set<string>();
   for (const name of readdirSync(new URL('../src/', import.meta.url))) {
@@ -106,6 +121,7 @@ test('every local route the interface uses has exactly one native command', () =
     const source = readFileSync(new URL(`../src/${name}`, import.meta.url), 'utf8');
     for (const match of source.matchAll(/'(\/api\/[a-z/]*)'/g)) used.add(match[1]);
   }
+  assert.ok(used.size > 0);
   used.delete('/api/bootstrap'); // Desktop launcher exchange only.
   used.delete('/api/account/'); // Prefix joined with 'otp' or 'login'.
   for (const path of used) assert.ok(NATIVE_ROUTES[path], `${path} has no native command`);
