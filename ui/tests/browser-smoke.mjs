@@ -45,6 +45,11 @@ try {
   const browserErrors = [];
   page.on('pageerror', error => browserErrors.push(sanitize(error.message)));
   page.on('console', message => { if (message.type() === 'error') browserErrors.push(sanitize(message.text())); });
+  const scriptRequests = new Set();
+  page.on('request', request => {
+    const { pathname } = new URL(request.url());
+    if (pathname.startsWith('/assets/') && request.resourceType() === 'script') scriptRequests.add(pathname);
+  });
   await page.addInitScript(() => {
     window.__cspViolations = [];
     document.addEventListener('securitypolicyviolation', event => {
@@ -59,6 +64,8 @@ try {
   const checkWidth = async label => assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, `${label} must have no horizontal overflow.`);
   await page.getByRole('heading', { name: 'Your vehicles. Your data.', exact: true }).waitFor();
   await ownerData('Demo R1T').waitFor();
+  const entryScript = await page.evaluate(() => new URL(document.querySelector('script[type="module"][src]').src).pathname);
+  assert.equal(await page.getByText('About and licenses', { exact: true }).count(), 0, 'The desktop page must not show the mobile About panel.');
   assert.equal(await page.locator('.developer-view').count(), 0, 'Raw API tools must not appear in the owner workspace.');
   assert.equal(await page.getByRole('textbox').count(), 0, 'Owners should not have to enter JSON.');
   assert.doesNotMatch(await page.locator('.owner-view').innerText(), /WASM|JSON|GraphQL|API|validator/i);
@@ -215,12 +222,14 @@ try {
   await ownerData('Demo R1T').waitFor();
   await page.getByRole('button', { name: 'End session', exact: true }).click();
   await page.getByRole('heading', { name: 'Your session has ended.', exact: true }).waitFor();
+  assert.equal(await page.getByRole('button', { name: 'Open a new session', exact: true }).count(), 0, 'The desktop page must not offer a mobile session control.');
   assert.equal(await page.locator('.owner-data,.developer-response-json').count(), 0, 'Logout removes all displayed vehicle data.');
   assert.equal(await context.cookies().then(cookies => cookies.length), 0, 'Logout must clear the session cookie.');
   assert.deepEqual(await page.evaluate(() => ({ local: localStorage.length, session: sessionStorage.length })), { local: 0, session: 0 });
   assert.deepEqual(await page.evaluate(() => window.__cspViolations), [], 'The page must not violate CSP.');
   // An intentionally simulated HTTP 503 is expected; actual script/resource errors are not.
   assert.deepEqual(browserErrors.filter(message => !message.includes('503 (Service Unavailable)')), [], 'Unexpected browser errors.');
+  assert.deepEqual([...scriptRequests], [entryScript], 'The desktop page must request only its entry script, never the native bridge chunk.');
   console.log('PASS: owner feature views, vehicle switching/stale replies/retry, developer raw request+response, validation, blocked controls, reload/logout, CSP, desktop/mobile layout.');
   console.log('Token-free screenshots: artifacts/screenshots/{desktop,mobile,charging,vehicle-health,location,developer,developer-mobile}.png');
 } catch (error) {

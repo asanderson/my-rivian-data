@@ -93,23 +93,25 @@ function abortable<T>(start: () => Promise<T>, signal: AbortSignal): Promise<T> 
 // native command; failures arrive as { status, code, message } in place of an
 // HTTP status line, so callers see the same ApiError on every host.
 async function sendNative(path: string, body: unknown, signal: AbortSignal): Promise<Reply> {
-  const route = NATIVE_ROUTES[path];
+  const route = Object.hasOwn(NATIVE_ROUTES, path) ? NATIVE_ROUTES[path] : undefined;
   if (!route || route.body !== (body !== undefined)) throw new Error('This request is not available in the app.');
-  let raw: string;
+  let reply: Reply;
   try {
-    const invoke = await nativeInvoke();
-    raw = JSON.stringify(await abortable(() => invoke(route.command, route.body ? { body } : undefined), signal) ?? null);
+    const invoke = await abortable(nativeInvoke, signal);
+    reply = { status: 200, raw: JSON.stringify(await abortable(() => invoke(route.command, route.body ? { body } : undefined), signal) ?? null) };
   } catch (failure) {
     if (failure instanceof DOMException && failure.name === 'AbortError') throw failure;
     const row = failure as { status?: unknown; code?: unknown; message?: unknown } | null;
-    if (row && typeof row === 'object' && typeof row.status === 'number' && typeof row.code === 'string' && typeof row.message === 'string') {
-      return { status: row.status, raw: JSON.stringify({ error: { code: row.code, message: nativeMessage(row.code, row.message) } }) };
+    if (row && typeof row === 'object' && typeof row.status === 'number' && Number.isInteger(row.status) && row.status >= 400 && row.status <= 599 &&
+        typeof row.code === 'string' && typeof row.message === 'string') {
+      reply = { status: row.status, raw: JSON.stringify({ error: { code: row.code, message: nativeMessage(row.code, row.message) } }) };
+    } else {
+      // Access-control refusals and bridge failures are not owner data. Keep them generic.
+      reply = { status: 500, raw: JSON.stringify({ error: { code: 'request_failed', message: 'The app could not complete this request.' } }) };
     }
-    // Access-control refusals and bridge failures are not owner data. Keep them generic.
-    return { status: 500, raw: JSON.stringify({ error: { code: 'request_failed', message: 'The app could not complete this request.' } }) };
   }
-  if (new TextEncoder().encode(raw).byteLength > MAX_REPLY_BYTES) throw new Error(copy('oversize'));
-  return { status: 200, raw };
+  if (new TextEncoder().encode(reply.raw).byteLength > MAX_REPLY_BYTES) throw new Error(copy('oversize'));
+  return reply;
 }
 
 async function performRequest<T>(path: string, body: unknown, includeErrorResponse: boolean, signal?: AbortSignal): Promise<ApiResponse<T>> {

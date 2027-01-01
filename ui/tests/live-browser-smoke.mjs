@@ -50,6 +50,12 @@ try {
     args: process.env.CI ? ['--no-sandbox'] : [],
   });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1080 }, reducedMotion: 'reduce' });
+  // Context-wide, so every tab and reload in this run is recorded.
+  const scriptRequests = new Set();
+  context.on('request', request => {
+    const { pathname } = new URL(request.url());
+    if (pathname.startsWith('/assets/') && request.resourceType() === 'script') scriptRequests.add(pathname);
+  });
   const page = await context.newPage();
   page.setDefaultTimeout(15_000);
   const errors = [];
@@ -62,6 +68,7 @@ try {
   });
   await page.goto(launchUrl, { waitUntil: 'networkidle' });
   assert.equal(new URL(page.url()).hash, '', 'Bootstrap fragment must be scrubbed.');
+  const entryScript = await page.evaluate(() => new URL(document.querySelector('script[type="module"][src]').src).pathname);
   await page.getByRole('heading', { name: 'Connect your Rivian account', exact: true }).waitFor();
   assert.equal(await page.getByText('Offline demo', { exact: true }).count(), 0);
   assert.equal(await page.locator('.owner-data').count(), 0);
@@ -73,6 +80,7 @@ try {
   const cookieOnlyPage = await context.newPage();
   await cookieOnlyPage.goto(origin, { waitUntil: 'networkidle' });
   await cookieOnlyPage.getByRole('heading', { name: 'Open a fresh session.', exact: true }).waitFor();
+  assert.equal(await cookieOnlyPage.getByRole('button', { name: 'Open a new session', exact: true }).count(), 0, 'The desktop page must not offer a mobile session control.');
   await cookieOnlyPage.close();
 
   let accountState = 'signed_out';
@@ -168,6 +176,7 @@ try {
   await page.getByLabel('Verification code', { exact: true }).fill('123456');
   await page.getByRole('button', { name: 'Verify and continue', exact: true }).click();
   await page.locator('.owner-data').waitFor();
+  assert.equal(await page.getByText('About and licenses', { exact: true }).count(), 0, 'The desktop page must not show the mobile About panel.');
   assert.equal(loginCount, 1); assert.equal(otpCount, 1);
   assert.match(await page.locator('.owner-data').innerText(), /67/);
   assert.match(await page.locator('.owner-data').innerText(), /unavailable|not available/i);
@@ -287,6 +296,7 @@ try {
   assert.equal(await page.locator('.owner-data,.developer-response-json').count(), 0);
   await page.getByRole('button', { name: 'End session', exact: true }).click();
   await page.getByRole('heading', { name: 'Your session has ended.', exact: true }).waitFor();
+  assert.equal(await page.getByRole('button', { name: 'Open a new session', exact: true }).count(), 0, 'The desktop page must not offer a mobile session control.');
   assert.deepEqual(await storage(), { local: [], session: [] });
   assert.equal((await context.cookies()).length, 0);
   assert.deepEqual(await page.evaluate(() => window.__cspViolations), []);
@@ -309,6 +319,7 @@ try {
   assert.equal(await quitPage.locator('.owner-data,.developer-response-json').count(), 0);
   assert.deepEqual(await quitPage.evaluate(() => ({ local: Object.keys(localStorage), session: Object.keys(sessionStorage) })), { local: [], session: [] });
   assert.equal((await context.cookies()).length, 0);
+  assert.deepEqual([...scriptRequests], [entryScript], 'The desktop page must request only its entry script, never the native bridge chunk.');
   console.log('PASS: native live startup, cookie-only tab rejection, fake-only remembered login/MFA resend, nullable owner data, local stream zero/stale-vehicle guards, explicit rename confirmation, reviewed admission, reload/disconnect/account expiry/end session/close app, mobile width and CSP.');
   console.log('No real Rivian account, login or data was used; upstream compatibility still needs owner acceptance testing.');
 } catch (error) {

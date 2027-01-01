@@ -59,6 +59,16 @@ test('bridge failures other than cancellation stay generic', async () => {
     error instanceof ApiError && error.status === 500 && error.code === 'request_failed' && !error.message.includes('internal detail'));
 });
 
+test('a native failure must carry an error status', async () => {
+  const failsAs = async (thrown: number, status: number, code: string) => {
+    native(() => { throw { status: thrown, code: 'x', message: 'Native failure.' }; });
+    await assert.rejects(request('/api/catalog'), (error: unknown) =>
+      error instanceof ApiError && error.status === status && error.code === code, `status ${thrown}`);
+  };
+  for (const status of [200, 204, 399, 600, 400.5]) await failsAs(status, 500, 'request_failed');
+  for (const status of [400, 599]) await failsAs(status, status, 'x');
+});
+
 test('unlisted paths and mismatched methods are never sent to native code', async () => {
   const calls = native(() => ({}));
   await assert.rejects(request('/api/bootstrap', { token: 'x' }), /not available in the app/);
@@ -66,6 +76,11 @@ test('unlisted paths and mismatched methods are never sent to native code', asyn
   await assert.rejects(request('https://rivian.com/api/gql/gateway/graphql', { query: '{ a }' }), /not available in the app/);
   await assert.rejects(request('/api/catalog', {}), /not available in the app/);
   await assert.rejects(request('/api/execute'), /not available in the app/);
+  // Names inherited from the object prototype are not routes.
+  for (const path of ['constructor', '__proto__']) {
+    await assert.rejects(request(path), /not available in the app/);
+    await assert.rejects(request(path, {}), /not available in the app/);
+  }
   assert.deepEqual(calls, []);
 });
 
@@ -114,6 +129,11 @@ test('the native reply limit counts bytes', async () => {
   await assert.rejects(request('/api/catalog'), /larger than the supported limit/);
 });
 
+test('an oversized native failure is refused', async () => {
+  native(() => { throw { status: 400, code: 'x', message: 'x'.repeat(3 * 1_048_576 + 1) }; });
+  await assert.rejects(request('/api/catalog'), /larger than the supported limit/);
+});
+
 test('every local route the interface uses has exactly one native command', () => {
   const used = new Set<string>();
   for (const name of readdirSync(new URL('../src/', import.meta.url))) {
@@ -123,7 +143,6 @@ test('every local route the interface uses has exactly one native command', () =
   }
   assert.ok(used.size > 0);
   used.delete('/api/bootstrap'); // Desktop launcher exchange only.
-  used.delete('/api/account/'); // Prefix joined with 'otp' or 'login'.
   for (const path of used) assert.ok(NATIVE_ROUTES[path], `${path} has no native command`);
   const commands = Object.values(NATIVE_ROUTES).map(route => route.command);
   assert.equal(new Set(commands).size, commands.length);
@@ -212,4 +231,13 @@ test('desktop wording is exactly what it was before the mobile host existed', as
   } as const;
   assert.deepEqual(Object.keys(COPY.desktop).sort(), Object.keys(desktop).sort());
   for (const key of Object.keys(desktop) as (keyof typeof desktop)[]) assert.equal(copy(key), desktop[key], key);
+});
+
+test('mobile wording never tells the owner to relaunch from a terminal or use the launch flag', async () => {
+  const { COPY, copy } = await import('../src/host.ts');
+  native(() => null);
+  for (const key of Object.keys(COPY.desktop) as (keyof typeof COPY.desktop)[]) {
+    assert.notEqual(copy(key), COPY.desktop[key], key);
+    assert.doesNotMatch(copy(key), /terminal|--demo|this page|the page it opens|Keep the app running/i, key);
+  }
 });
