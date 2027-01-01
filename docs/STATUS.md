@@ -112,17 +112,20 @@ stream or device.
 The interface can now send each local request either over loopback HTTP, as
 before, or as one fixed native command when it runs inside the planned mobile
 app. On Linux with Rust 1.101.0 and Node 24, `node scripts/verify.mjs` passed:
-160 Rust tests, 59 UI tests (15 of them for the new transport and
-host-specific wording), 20 script tests (2 skipped as Windows-only), strict
+160 Rust tests, 62 UI tests (18 of them for the new transport and
+host-specific wording), 21 script tests (2 skipped as Windows-only), strict
 clippy, formatting, TypeScript, the embedded release build and native/WASM
 parity. Both Chromium smoke suites passed unchanged on the native release
 executable, and the desktop page does not request the bridge chunk.
 
-No mobile host exists yet. The native-command path, the About panel, the
-Open a new session control and foreground-only live updates are covered only by
-unit tests with a stand-in bridge, or not at all for their rendering; none has
-run inside an Android WebView or on a device. Windows and macOS were not run on
-this host, and no result for them is recorded here.
+No mobile host exists yet. Unit tests with a stand-in bridge cover the
+native-command path (routing, argument shape, failures, cancellation, limits),
+the host-specific wording and the two host checks. Nothing automated covers the
+About panel, the Open a new session control, the outdated-WebView notice as
+rendered, or the listener that stops live updates when the page is hidden, beyond
+the desktop smoke suites checking that the first two do not appear on desktop.
+None of this has run inside an Android WebView or on a device. Windows and macOS
+were not run on this host, and no result for them is recorded here.
 
 ## Resource measurement scope
 
