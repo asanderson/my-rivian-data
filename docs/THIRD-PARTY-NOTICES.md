@@ -28,6 +28,8 @@ presence is not a claim that those versions are linked into the current build.
 | Component | Version | Declared license | Included notices |
 | --- | --- | --- | --- |
 | aes | 0.8.4 | MIT OR Apache-2.0 | [files](dependency-licenses/aes-0.8.4/) |
+| aho-corasick | 1.1.5 | Unlicense OR MIT | [files](dependency-licenses/aho-corasick-1.1.5/) |
+| android-native-keyring-store | 2.0.0 | MIT OR Apache-2.0 | [files](dependency-licenses/android-native-keyring-store-2.0.0/) |
 | async-broadcast | 0.7.2 | MIT OR Apache-2.0 | [files](dependency-licenses/async-broadcast-0.7.2/) |
 | async-channel | 2.5.0 | Apache-2.0 OR MIT | [files](dependency-licenses/async-channel-2.5.0/) |
 | async-io | 2.6.0 | Apache-2.0 OR MIT | [files](dependency-licenses/async-io-2.6.0/) |
@@ -53,6 +55,7 @@ presence is not a claim that those versions are linked into the current build.
 | bytes | 1.12.1 | MIT | [files](dependency-licenses/bytes-1.12.1/) |
 | cbc | 0.1.2 | MIT OR Apache-2.0 | [files](dependency-licenses/cbc-0.1.2/) |
 | cc | 1.6.0 | MIT OR Apache-2.0 | [files](dependency-licenses/cc-1.6.0/) |
+| cesu8 | 1.1.0 | Apache-2.0/MIT | [files](dependency-licenses/cesu8-1.1.0/) |
 | cfg-if | 1.0.5 | MIT OR Apache-2.0 | [files](dependency-licenses/cfg-if-1.0.5/) |
 | cfg_aliases | 0.2.2 | MIT | [files](dependency-licenses/cfg_aliases-0.2.2/) |
 | chacha20 | 0.10.2 | MIT OR Apache-2.0 | [files](dependency-licenses/chacha20-0.10.2/) |
@@ -130,12 +133,15 @@ presence is not a claim that those versions are linked into the current build.
 | inout | 0.1.4 | MIT OR Apache-2.0 | [files](dependency-licenses/inout-0.1.4/) |
 | ipnet | 2.12.2 | MIT OR Apache-2.0 | [files](dependency-licenses/ipnet-2.12.2/) |
 | itoa | 1.0.18 | MIT OR Apache-2.0 | [files](dependency-licenses/itoa-1.0.18/) |
+| jni | 0.21.1 | MIT/Apache-2.0 | [files](dependency-licenses/jni-0.21.1/) |
 | jni | 0.22.4 | MIT OR Apache-2.0 | [files](dependency-licenses/jni-0.22.4/) (upstream/owning-project license with pinned provenance) |
 | jni-macros | 0.22.4 | MIT OR Apache-2.0 | [files](dependency-licenses/jni-macros-0.22.4/) (upstream/owning-project license with pinned provenance) |
+| jni-sys | 0.3.1 | MIT OR Apache-2.0 | [files](dependency-licenses/jni-sys-0.3.1/) |
 | jni-sys | 0.4.1 | MIT OR Apache-2.0 | [files](dependency-licenses/jni-sys-0.4.1/) |
 | jni-sys-macros | 0.4.1 | MIT OR Apache-2.0 | [files](dependency-licenses/jni-sys-macros-0.4.1/) (upstream/owning-project license with pinned provenance) |
 | js-sys | 0.3.106 | MIT OR Apache-2.0 | [files](dependency-licenses/js-sys-0.3.106/) |
 | keyring | 3.6.3 | MIT OR Apache-2.0 | [files](dependency-licenses/keyring-3.6.3/) |
+| keyring-core | 1.1.1 | MIT OR Apache-2.0 | [files](dependency-licenses/keyring-core-1.1.1/) |
 | libc | 0.2.190 | MIT OR Apache-2.0 | [files](dependency-licenses/libc-0.2.190/) |
 | libdbus-sys | 0.2.7 | Apache-2.0/MIT | [files](dependency-licenses/libdbus-sys-0.2.7/) |
 | libredox | 0.1.25 | MIT | [files](dependency-licenses/libredox-0.1.25/) |
@@ -198,6 +204,9 @@ presence is not a claim that those versions are linked into the current build.
 | rand_core | 0.10.1 | MIT OR Apache-2.0 | [files](dependency-licenses/rand_core-0.10.1/) |
 | rand_pcg | 0.10.2 | MIT OR Apache-2.0 | [files](dependency-licenses/rand_pcg-0.10.2/) |
 | redox_users | 0.5.3 | MIT | [files](dependency-licenses/redox_users-0.5.3/) |
+| regex | 1.13.2 | MIT OR Apache-2.0 | [files](dependency-licenses/regex-1.13.2/) |
+| regex-automata | 0.4.19 | MIT OR Apache-2.0 | [files](dependency-licenses/regex-automata-0.4.19/) |
+| regex-syntax | 0.8.12 | MIT OR Apache-2.0 | [files](dependency-licenses/regex-syntax-0.8.12/) |
 | reqwest | 0.12.28 | MIT OR Apache-2.0 | [files](dependency-licenses/reqwest-0.12.28/) |
 | ring | 0.17.14 | Apache-2.0 AND ISC | [files](dependency-licenses/ring-0.17.14/) |
 | rust-embed | 8.13.0 | MIT | [files](dependency-licenses/rust-embed-8.13.0/) |
@@ -242,7 +251,9 @@ presence is not a claim that those versions are linked into the current build.
 | sync_wrapper | 1.0.2 | Apache-2.0 | [files](dependency-licenses/sync_wrapper-1.0.2/) |
 | synstructure | 0.14.0 | MIT | [files](dependency-licenses/synstructure-0.14.0/) |
 | tempfile | 3.27.0 | MIT OR Apache-2.0 | [files](dependency-licenses/tempfile-3.27.0/) |
+| thiserror | 1.0.69 | MIT OR Apache-2.0 | [files](dependency-licenses/thiserror-1.0.69/) |
 | thiserror | 2.0.21 | MIT OR Apache-2.0 | [files](dependency-licenses/thiserror-2.0.21/) |
+| thiserror-impl | 1.0.69 | MIT OR Apache-2.0 | [files](dependency-licenses/thiserror-impl-1.0.69/) |
 | thiserror-impl | 2.0.21 | MIT OR Apache-2.0 | [files](dependency-licenses/thiserror-impl-2.0.21/) |
 | time | 0.3.55 | MIT OR Apache-2.0 | [files](dependency-licenses/time-0.3.55/) |
 | time-core | 0.1.9 | MIT OR Apache-2.0 | [files](dependency-licenses/time-core-0.1.9/) |
@@ -294,26 +305,35 @@ presence is not a claim that those versions are linked into the current build.
 | winapi-util | 0.1.11 | Unlicense OR MIT | [files](dependency-licenses/winapi-util-0.1.11/) |
 | winapi-x86_64-pc-windows-gnu | 0.4.0 | MIT/Apache-2.0 | [files](dependency-licenses/winapi-x86_64-pc-windows-gnu-0.4.0/) (upstream/owning-project license with pinned provenance) |
 | windows-link | 0.2.1 | MIT OR Apache-2.0 | [files](dependency-licenses/windows-link-0.2.1/) |
+| windows-sys | 0.45.0 | MIT OR Apache-2.0 | [files](dependency-licenses/windows-sys-0.45.0/) |
 | windows-sys | 0.52.0 | MIT OR Apache-2.0 | [files](dependency-licenses/windows-sys-0.52.0/) |
 | windows-sys | 0.59.0 | MIT OR Apache-2.0 | [files](dependency-licenses/windows-sys-0.59.0/) |
 | windows-sys | 0.60.2 | MIT OR Apache-2.0 | [files](dependency-licenses/windows-sys-0.60.2/) |
 | windows-sys | 0.61.2 | MIT OR Apache-2.0 | [files](dependency-licenses/windows-sys-0.61.2/) |
+| windows-targets | 0.42.2 | MIT OR Apache-2.0 | [files](dependency-licenses/windows-targets-0.42.2/) |
 | windows-targets | 0.52.6 | MIT OR Apache-2.0 | [files](dependency-licenses/windows-targets-0.52.6/) |
 | windows-targets | 0.53.5 | MIT OR Apache-2.0 | [files](dependency-licenses/windows-targets-0.53.5/) |
+| windows_aarch64_gnullvm | 0.42.2 | MIT OR Apache-2.0 | [files](dependency-licenses/windows_aarch64_gnullvm-0.42.2/) |
 | windows_aarch64_gnullvm | 0.52.6 | MIT OR Apache-2.0 | [files](dependency-licenses/windows_aarch64_gnullvm-0.52.6/) |
 | windows_aarch64_gnullvm | 0.53.1 | MIT OR Apache-2.0 | [files](dependency-licenses/windows_aarch64_gnullvm-0.53.1/) |
+| windows_aarch64_msvc | 0.42.2 | MIT OR Apache-2.0 | [files](dependency-licenses/windows_aarch64_msvc-0.42.2/) |
 | windows_aarch64_msvc | 0.52.6 | MIT OR Apache-2.0 | [files](dependency-licenses/windows_aarch64_msvc-0.52.6/) |
 | windows_aarch64_msvc | 0.53.1 | MIT OR Apache-2.0 | [files](dependency-licenses/windows_aarch64_msvc-0.53.1/) |
+| windows_i686_gnu | 0.42.2 | MIT OR Apache-2.0 | [files](dependency-licenses/windows_i686_gnu-0.42.2/) |
 | windows_i686_gnu | 0.52.6 | MIT OR Apache-2.0 | [files](dependency-licenses/windows_i686_gnu-0.52.6/) |
 | windows_i686_gnu | 0.53.1 | MIT OR Apache-2.0 | [files](dependency-licenses/windows_i686_gnu-0.53.1/) |
 | windows_i686_gnullvm | 0.52.6 | MIT OR Apache-2.0 | [files](dependency-licenses/windows_i686_gnullvm-0.52.6/) |
 | windows_i686_gnullvm | 0.53.1 | MIT OR Apache-2.0 | [files](dependency-licenses/windows_i686_gnullvm-0.53.1/) |
+| windows_i686_msvc | 0.42.2 | MIT OR Apache-2.0 | [files](dependency-licenses/windows_i686_msvc-0.42.2/) |
 | windows_i686_msvc | 0.52.6 | MIT OR Apache-2.0 | [files](dependency-licenses/windows_i686_msvc-0.52.6/) |
 | windows_i686_msvc | 0.53.1 | MIT OR Apache-2.0 | [files](dependency-licenses/windows_i686_msvc-0.53.1/) |
+| windows_x86_64_gnu | 0.42.2 | MIT OR Apache-2.0 | [files](dependency-licenses/windows_x86_64_gnu-0.42.2/) |
 | windows_x86_64_gnu | 0.52.6 | MIT OR Apache-2.0 | [files](dependency-licenses/windows_x86_64_gnu-0.52.6/) |
 | windows_x86_64_gnu | 0.53.1 | MIT OR Apache-2.0 | [files](dependency-licenses/windows_x86_64_gnu-0.53.1/) |
+| windows_x86_64_gnullvm | 0.42.2 | MIT OR Apache-2.0 | [files](dependency-licenses/windows_x86_64_gnullvm-0.42.2/) |
 | windows_x86_64_gnullvm | 0.52.6 | MIT OR Apache-2.0 | [files](dependency-licenses/windows_x86_64_gnullvm-0.52.6/) |
 | windows_x86_64_gnullvm | 0.53.1 | MIT OR Apache-2.0 | [files](dependency-licenses/windows_x86_64_gnullvm-0.53.1/) |
+| windows_x86_64_msvc | 0.42.2 | MIT OR Apache-2.0 | [files](dependency-licenses/windows_x86_64_msvc-0.42.2/) |
 | windows_x86_64_msvc | 0.52.6 | MIT OR Apache-2.0 | [files](dependency-licenses/windows_x86_64_msvc-0.52.6/) |
 | windows_x86_64_msvc | 0.53.1 | MIT OR Apache-2.0 | [files](dependency-licenses/windows_x86_64_msvc-0.53.1/) |
 | winnow | 1.0.4 | MIT | [files](dependency-licenses/winnow-1.0.4/) |

@@ -17,6 +17,7 @@ Project source uses the repository GNU GPLv3 license (`GPL-3.0-only`).
 | aho-corasick | 1.1.5 | Unlicense OR MIT | [files](dependency-licenses/aho-corasick-1.1.5/) |
 | alloc-no-stdlib | 3.0.0 | BSD-3-Clause | [files](dependency-licenses/alloc-no-stdlib-3.0.0/) |
 | alloc-stdlib | 0.3.0 | BSD-3-Clause | none published in the archive |
+| android-native-keyring-store | 2.0.0 | MIT OR Apache-2.0 | [files](dependency-licenses/android-native-keyring-store-2.0.0/) |
 | anyhow | 1.0.106 | MIT OR Apache-2.0 | [files](dependency-licenses/anyhow-1.0.106/) |
 | async-broadcast | 0.7.2 | MIT OR Apache-2.0 | [files](dependency-licenses/async-broadcast-0.7.2/) |
 | async-channel | 2.5.0 | Apache-2.0 OR MIT | [files](dependency-licenses/async-channel-2.5.0/) |
@@ -194,6 +195,7 @@ Project source uses the repository GNU GPLv3 license (`GPL-3.0-only`).
 | jsonptr | 0.8.2 | MIT OR Apache-2.0 | [files](dependency-licenses/jsonptr-0.8.2/) |
 | keyboard-types | 0.8.3 | MIT OR Apache-2.0 | [files](dependency-licenses/keyboard-types-0.8.3/) |
 | keyring | 3.6.3 | MIT OR Apache-2.0 | [files](dependency-licenses/keyring-3.6.3/) |
+| keyring-core | 1.1.1 | MIT OR Apache-2.0 | [files](dependency-licenses/keyring-core-1.1.1/) |
 | libc | 0.2.190 | MIT OR Apache-2.0 | [files](dependency-licenses/libc-0.2.190/) |
 | libdbus-sys | 0.2.7 | Apache-2.0/MIT | [files](dependency-licenses/libdbus-sys-0.2.7/) |
 | libredox | 0.1.25 | MIT | [files](dependency-licenses/libredox-0.1.25/) |

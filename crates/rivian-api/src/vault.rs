@@ -4,6 +4,7 @@
 
 use std::fs::{File, OpenOptions};
 use std::path::{Path, PathBuf};
+#[cfg(not(target_os = "android"))]
 use std::sync::Weak;
 use std::sync::{Arc, Condvar, Mutex as StdMutex, OnceLock};
 use std::time::Duration;
@@ -41,6 +42,9 @@ pub(crate) trait SecretStore: Send + Sync {
 
 // The lock contains no secret. Holding it for the native store lifetime prevents
 // another running process from replacing or deleting the fixed credential entry.
+// Android needs no lease file: the entry is private to the installed app, and
+// the app's only other process (the restart trampoline) never opens the store.
+#[cfg_attr(target_os = "android", allow(dead_code))]
 struct NativeLease {
     file: File,
 }
@@ -49,6 +53,7 @@ impl Drop for NativeLease {
         let _ = fs2::FileExt::unlock(&self.file);
     }
 }
+#[cfg_attr(target_os = "android", allow(dead_code))]
 impl NativeLease {
     fn acquire_at(path: &Path) -> Option<Self> {
         let mut options = OpenOptions::new();
@@ -64,6 +69,7 @@ impl NativeLease {
     }
 }
 
+#[cfg_attr(target_os = "android", allow(dead_code))]
 fn native_lock_path() -> Option<PathBuf> {
     let project = directories::ProjectDirs::from("org", "MyRivianData", "MyRivianData")?;
     let directory = project.data_local_dir();
@@ -82,6 +88,12 @@ struct NativeStore {
     lease: Option<Arc<NativeLease>>,
 }
 impl NativeStore {
+    #[cfg(target_os = "android")]
+    fn new() -> Self {
+        Self { lease: None }
+    }
+
+    #[cfg(not(target_os = "android"))]
     fn new() -> Self {
         static LEASE: OnceLock<StdMutex<Weak<NativeLease>>> = OnceLock::new();
         let lease = LEASE.get_or_init(|| StdMutex::new(Weak::new()));
@@ -102,7 +114,7 @@ impl NativeStore {
         Self { lease: acquired }
     }
     fn available(&self) -> Result<(), StoreError> {
-        if self.lease.is_some() {
+        if cfg!(target_os = "android") || self.lease.is_some() {
             Ok(())
         } else {
             Err(StoreError::Unavailable)
@@ -126,6 +138,25 @@ fn native_entry() -> Result<keyring::Entry, StoreError> {
         .map_err(|_| StoreError::Unavailable)
 }
 
+/// The named store is a Keystore-encrypted preferences file private to this app.
+/// A failed open is retried on the next call; only a working store is kept.
+#[cfg(target_os = "android")]
+fn android_entry() -> Result<keyring_core::Entry, StoreError> {
+    static STORE: StdMutex<Option<Arc<keyring_core::api::CredentialStore>>> = StdMutex::new(None);
+    let mut store = STORE.lock().map_err(|_| StoreError::Unavailable)?;
+    if store.is_none() {
+        let configuration = std::collections::HashMap::from([
+            ("name", "owner-session"),
+            ("filename", "my-rivian-data-owner-session"),
+        ]);
+        let opened = android_native_keyring_store::Store::new_with_configuration(&configuration)
+            .map_err(|_| StoreError::Unavailable)?;
+        *store = Some(opened);
+    }
+    let store = store.as_ref().ok_or(StoreError::Unavailable)?;
+    keyring_core::Entry::new_in_store(store, SERVICE, ACCOUNT).map_err(|_| StoreError::Unavailable)
+}
+
 impl SecretStore for NativeStore {
     fn backend(&self) -> &'static str {
         if cfg!(target_os = "macos") {
@@ -134,6 +165,8 @@ impl SecretStore for NativeStore {
             "Windows Credential Manager"
         } else if cfg!(target_os = "linux") {
             "Linux Secret Service"
+        } else if cfg!(target_os = "android") {
+            "Android Keystore"
         } else {
             "unavailable"
         }
@@ -147,7 +180,18 @@ impl SecretStore for NativeStore {
             Err(keyring::Error::NoEntry) => Ok(None),
             Err(_) => Err(StoreError::Unavailable),
         };
-        #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+        #[cfg(target_os = "android")]
+        return match android_entry()?.get_secret() {
+            Ok(bytes) => Ok(Some(Zeroizing::new(bytes))),
+            Err(keyring_core::Error::NoEntry) => Ok(None),
+            Err(_) => Err(StoreError::Unavailable),
+        };
+        #[cfg(not(any(
+            target_os = "macos",
+            target_os = "windows",
+            target_os = "linux",
+            target_os = "android"
+        )))]
         Err(StoreError::Unavailable)
     }
 
@@ -157,7 +201,16 @@ impl SecretStore for NativeStore {
         return native_entry()?
             .set_secret(secret)
             .map_err(|_| StoreError::Unavailable);
-        #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+        #[cfg(target_os = "android")]
+        return android_entry()?
+            .set_secret(secret)
+            .map_err(|_| StoreError::Unavailable);
+        #[cfg(not(any(
+            target_os = "macos",
+            target_os = "windows",
+            target_os = "linux",
+            target_os = "android"
+        )))]
         {
             let _ = secret;
             Err(StoreError::Unavailable)
@@ -171,7 +224,17 @@ impl SecretStore for NativeStore {
             Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
             Err(_) => Err(StoreError::Unavailable),
         };
-        #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+        #[cfg(target_os = "android")]
+        return match android_entry()?.delete_credential() {
+            Ok(()) | Err(keyring_core::Error::NoEntry) => Ok(()),
+            Err(_) => Err(StoreError::Unavailable),
+        };
+        #[cfg(not(any(
+            target_os = "macos",
+            target_os = "windows",
+            target_os = "linux",
+            target_os = "android"
+        )))]
         Err(StoreError::Unavailable)
     }
 }
