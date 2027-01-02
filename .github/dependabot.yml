@@ -30,6 +30,7 @@ updates:
     ignore:
       # Moves together with the tauri crate in mobile/Cargo.toml; the minor versions must match.
       - dependency-name: "@tauri-apps/api"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
     groups:
       npm-minor-and-patch:
         update-types: [minor, patch]

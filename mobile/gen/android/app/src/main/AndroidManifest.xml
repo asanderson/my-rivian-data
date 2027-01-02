@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
-    <!-- The native core contacts Rivian directly. No other permission is requested. -->
+    <!-- The native core contacts Rivian directly. This file requests no other permission.
+         Libraries can add entries when manifests are merged, and the merged manifest of a
+         built APK has not been inspected. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
     <application
