@@ -10,6 +10,8 @@
 
 **Spec:** [`docs/superpowers/specs/2027-01-01-android-app-design.md`](../../specs/2027-01-01-android-app-design.md) · **Index:** [`2027-01-01-android-app.md`](../2027-01-01-android-app.md)
 
+> **Before Task 9:** read [Carried forward from the Phase C reviews](../2027-01-01-android-app.md#carried-forward-from-the-phase-c-reviews) in the index, and the open rows of the two tables above it. The app has never been started, so Task 9 begins with the emulator launch. Phase C also changed things this file's code assumes: the signing key file carries a `channel=` line, the runner's `apksigner` prints `V2 Signer:` lines, and CI builds are development builds with `Dev` labels. Only the release workflow's `keystore.properties` line below has been corrected; the other code blocks are as first written.
+
 ## Global Constraints
 
 - `AGENTS.md` applies to every task. Mobile links the native core into Tauri; never add an Axum server, loopback listener or local port to the app.
@@ -749,7 +751,7 @@ jobs:
         run: |
           umask 077
           printf '%s' "$RIVIAN_ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
-          printf 'storeFile=%s\npassword=%s\nkeyAlias=%s\n' "$RUNNER_TEMP/release.jks" "$RIVIAN_ANDROID_KEYSTORE_PASSWORD" "$RIVIAN_ANDROID_KEY_ALIAS" > mobile/gen/android/keystore.properties
+          printf 'storeFile=%s\npassword=%s\nkeyAlias=%s\nchannel=release\n' "$RUNNER_TEMP/release.jks" "$RIVIAN_ANDROID_KEYSTORE_PASSWORD" "$RIVIAN_ANDROID_KEY_ALIAS" > mobile/gen/android/keystore.properties
       - run: node scripts/android-build.mjs
       - name: Package and require the expected signer certificate
         env:

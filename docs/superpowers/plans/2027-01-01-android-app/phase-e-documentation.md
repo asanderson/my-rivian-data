@@ -10,6 +10,8 @@
 
 **Spec:** [`docs/superpowers/specs/2027-01-01-android-app-design.md`](../../specs/2027-01-01-android-app-design.md) · **Index:** [`2027-01-01-android-app.md`](../2027-01-01-android-app.md)
 
+> **Before Tasks 12 to 14:** read [Carried forward from the Phase C reviews](../2027-01-01-android-app.md#carried-forward-from-the-phase-c-reviews) in the index, and the open rows of the two tables above it. They list what the owner help, the security document and the device checklist have to cover, including the seal that guards the remembered session.
+
 ## Global Constraints
 
 - `AGENTS.md` applies to every task. Mobile links the native core into Tauri; never add an Axum server, loopback listener or local port to the app.
@@ -954,7 +956,7 @@ Follow `docs/ACCEPTANCE.md#android-device-acceptance` on a physical device. Reco
 
 - [ ] **Step 3: Record the results**
 
-In `docs/STATUS.md`, replace `Android/iOS Tauri hosts, mobile lifecycle, device tests and app-store packaging` with `iOS, app-store packaging and Android background collection`, and replace `Mobile will invoke the reused native Rust core, not host an Axum server.` with `The Android host invokes the reused native Rust core and hosts no Axum server.` Insert this section directly above `## Phase II and other future work`, writing the actual date and the revision from Step 1 on the second line and replacing `not run` only in rows that were actually run, with the test counts or run URL as evidence:
+Phase C rewrote the first paragraph of **Phase II and other future work** in `docs/STATUS.md`. Replace its first two sentences (the ones that begin `An Android Tauri host exists in source` and `iOS, app-store packaging, device tests for Android`) with `iOS, app-store packaging and Android background collection are not implemented.` If Step 2 was not carried out, keep device tests for Android in that list. The sentence about the native core already reads as needed. The dated **Android host** entry under Verification evidence stays as the record of Phase C. Insert this section directly above `## Phase II and other future work`, writing the actual date and the revision from Step 1 on the second line and replacing `not run` only in rows that were actually run, with the test counts or run URL as evidence:
 
 <details>
 <summary><code>docs/STATUS.md (new section)</code> (23 lines)</summary>

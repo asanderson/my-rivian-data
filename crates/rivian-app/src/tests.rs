@@ -1,6 +1,11 @@
 use super::*;
 use serde_json::json;
 
+mod confirmation_limits;
+mod native_results;
+mod session_limits;
+mod stream_starts;
+
 fn open<H>(service: &AppService<H>, host: H) -> Admission {
     service.open_session(host).unwrap();
     service.admit().unwrap()
@@ -163,7 +168,7 @@ async fn host_credentials_are_checked_under_the_session_lock() {
         "session_required"
     );
     service.open_session("host-secret").unwrap();
-    let (info, matched) = service
+    let (info, _, matched) = service
         .authorize(|secret| Ok(*secret == "host-secret"))
         .unwrap();
     assert!(matched);
@@ -459,6 +464,22 @@ async fn native_failures_keep_their_status_and_code() {
     assert_eq!((error.status(), error.code()), (503, "vault_unavailable"));
     let error = service.remember(admission, false).await.unwrap_err();
     assert_eq!((error.status(), error.code()), (502, "vault_delete_failed"));
+}
+
+#[test]
+fn a_private_directory_selects_the_sealed_client() {
+    let directory = std::path::PathBuf::from("private");
+    let sealed = AppService::<()>::live_in(directory.clone());
+    assert_eq!(sealed.mode(), Mode::Live);
+    assert!(sealed.inner.remember);
+    assert_eq!(sealed.native_client(), NativeClient::Sealed(&directory));
+    let plain = AppService::<()>::live();
+    assert!(plain.inner.remember);
+    assert_eq!(plain.native_client(), NativeClient::Remembering);
+    assert_eq!(
+        AppService::<()>::live_session_only().native_client(),
+        NativeClient::MemoryOnly
+    );
 }
 
 #[tokio::test]

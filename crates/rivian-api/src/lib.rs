@@ -14,6 +14,7 @@ pub use vault::VaultStatus;
 pub mod telemetry;
 
 use std::collections::VecDeque;
+use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -279,6 +280,22 @@ impl LiveClient {
         Self::with_vault(vault::Vault::native())
     }
 
+    /// As [`LiveClient::new`], for a host with an existing directory that only
+    /// this app can use. A file there seals the remembered session, so signing
+    /// out removes it even if the credential store's own removal is lost. On
+    /// Android nothing is remembered without such a directory.
+    ///
+    /// `nonce` supplies 32 random bytes as 64 lowercase hexadecimal characters.
+    /// It must return a new, unpredictable value on every call: a repeated one
+    /// could make an older, replaced session valid again. Saving fails if the
+    /// value is the one in use, but earlier repeats cannot be detected.
+    pub fn with_private_dir(
+        directory: &Path,
+        nonce: fn() -> std::io::Result<String>,
+    ) -> Result<Self, ApiError> {
+        Self::with_vault(vault::Vault::native_in(directory, nonce))
+    }
+
     fn with_vault(vault: vault::Vault) -> Result<Self, ApiError> {
         let http = Self::http_builder()
             .https_only(true)
@@ -410,8 +427,9 @@ impl LiveClient {
             state.remember = false;
             self.vault.delete().await?;
         } else {
-            // Read is a non-mutating availability check and does not load any
-            // account authority. Only restore_remembered may validate a bundle.
+            // Read is an availability check and does not load any account
+            // authority. It changes nothing but a sealed vault's stale entry,
+            // which it may delete because it can never be restored. Only restore_remembered may validate a bundle.
             self.vault.read(self.epoch.clone(), epoch).await?;
             self.ensure_active(epoch)?;
             state.remember = true;
@@ -1659,6 +1677,14 @@ mod tests {
         replies: Vec<Reply>,
         store: Arc<vault::tests::MemoryStore>,
     ) -> Fake {
+        let vault = vault::Vault::with_store(store.clone());
+        new_fake_with_vault(replies, store, vault).await
+    }
+    async fn new_fake_with_vault(
+        replies: Vec<Reply>,
+        store: Arc<vault::tests::MemoryStore>,
+        vault: vault::Vault,
+    ) -> Fake {
         let state = Arc::new(FakeState::default());
         *state.replies.lock().unwrap() = replies.into();
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -1674,7 +1700,7 @@ mod tests {
             state: Arc::new(Mutex::new(State::default())),
             epoch: watch::channel(0).0,
             revoked: AtomicBool::new(false),
-            vault: vault::Vault::with_store(store.clone()),
+            vault,
             test_endpoint: Some(format!("http://{addr}/graphql")),
         };
         Fake {
@@ -2017,6 +2043,88 @@ mod tests {
             fake.store.read_for_test().is_none(),
             "explicit sign-out clears after revoke"
         );
+    }
+
+    #[tokio::test]
+    async fn a_session_saved_without_a_seal_keeps_its_exact_format() {
+        let fake = new_fake(vec![
+            csrf().into(),
+            authenticated().into(),
+            account().into(),
+        ])
+        .await;
+        fake.client.remember(true).await.unwrap();
+        fake.client
+            .login("owner@example.com", "password")
+            .await
+            .unwrap();
+        let bytes = fake.store.read_for_test().unwrap();
+        let stored: Value = serde_json::from_slice(&bytes).unwrap();
+        let saved_at = stored["saved_at"].as_i64().unwrap();
+        assert_eq!(
+            std::str::from_utf8(&bytes).unwrap(),
+            format!(
+                r#"{{"app_session":"app-secret","csrf":"csrf-secret","saved_at":{saved_at},"user_id":"account-1","user_session":"user-secret","version":1}}"#
+            )
+        );
+    }
+
+    #[tokio::test]
+    async fn a_sealed_session_is_restored_until_sign_out_whatever_the_store_keeps() {
+        let directory = vault::tests::PrivateDir::new();
+        let store = Arc::new(vault::tests::MemoryStore::default());
+        let sealed = || vault::Vault::with_store(vault::tests::sealed(&store, &directory));
+        let first = new_fake_with_vault(
+            vec![csrf().into(), authenticated().into(), account().into()],
+            store.clone(),
+            sealed(),
+        )
+        .await;
+        first.client.remember(true).await.unwrap();
+        first
+            .client
+            .login("owner@example.com", "password")
+            .await
+            .unwrap();
+
+        let second = new_fake_with_vault(
+            vec![
+                csrf().into(),
+                account().into(),
+                json!({"data":{"logout":{"success":true}}}).into(),
+            ],
+            store.clone(),
+            sealed(),
+        )
+        .await;
+        assert_eq!(
+            second.client.restore_remembered().await.unwrap().state,
+            AuthState::Authenticated
+        );
+
+        // The seal cannot be removed, so the owner is told and may try again.
+        directory.block();
+        second.client.logout().await;
+        let status = second.client.vault_status().await;
+        assert!(status.stored);
+        assert_eq!(status.error, Some("vault_delete_failed"));
+        directory.unblock();
+
+        // The platform store then loses its removal; the seal's is enough.
+        store.delete_fails.store(true, Ordering::SeqCst);
+        second.client.logout().await;
+        let status = second.client.vault_status().await;
+        assert!(!status.stored);
+        assert_eq!(status.error, None);
+        assert!(store.read_for_test().is_some());
+
+        // No replies: a restore that reached the network would panic.
+        let third = new_fake_with_vault(vec![], store.clone(), sealed()).await;
+        assert_eq!(
+            third.client.restore_remembered().await.unwrap().state,
+            AuthState::SignedOut
+        );
+        assert!(!third.client.vault_status().await.stored);
     }
 
     #[tokio::test]

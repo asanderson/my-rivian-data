@@ -1,0 +1,32 @@
+{
+  "$schema": "../gen/schemas/mobile-schema.json",
+  "identifier": "main",
+  "description": "The bundled interface may invoke only the fixed application commands. No remote origin, plugin or core API is granted.",
+  "local": true,
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "allow-about",
+    "allow-local-session",
+    "allow-end-session",
+    "allow-close-app",
+    "allow-catalog",
+    "allow-vehicles",
+    "allow-account",
+    "allow-account-vault",
+    "allow-account-remember",
+    "allow-account-login",
+    "allow-account-otp",
+    "allow-account-resend",
+    "allow-account-logout",
+    "allow-validate",
+    "allow-execute",
+    "allow-admit-document",
+    "allow-prepare-command",
+    "allow-execute-command",
+    "allow-telemetry-snapshot",
+    "allow-telemetry-start",
+    "allow-telemetry-stop"
+  ]
+}

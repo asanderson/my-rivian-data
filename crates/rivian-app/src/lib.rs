@@ -9,20 +9,25 @@
 //! one-use confirmations and telemetry orchestration. It never holds a host's
 //! transport secrets except as opaque data checked under the session lock.
 
+mod commands;
 mod confirmations;
 mod error;
 pub mod requests;
+mod telemetry;
 
 pub use error::{ErrorKind, ServiceError};
 
 use confirmations::Confirmations;
-use rivian_api::LiveClient;
-use rivian_api::telemetry::{ConnectionState, TelemetryService};
+use rivian_api::telemetry::TelemetryService;
+use rivian_api::{ApiError, LiveClient};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::future::Future;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
+use tokio::sync::Mutex as AsyncMutex;
 
 pub const SESSION_IDLE: Duration = Duration::from_secs(3600);
 pub const SESSION_LIFETIME: Duration = Duration::from_secs(8 * 3600);
@@ -51,7 +56,7 @@ impl Mode {
 pub struct Admission {
     session: u64,
     epoch: Option<u64>,
-    /// Host suspensions the session had seen when the request was admitted.
+    /// Host suspensions the service had seen when the request was admitted.
     suspensions: u64,
 }
 
@@ -95,14 +100,54 @@ impl<H> Clone for AppService<H> {
 struct Inner<H> {
     mode: Mode,
     remember: bool,
+    /// See `live_in`.
+    private_dir: Option<PathBuf>,
     idle: Duration,
     lifetime: Duration,
+    /// See `with_wall_clock_limits`.
+    wall_clock_limits: AtomicBool,
     state: Mutex<State<H>>,
+    /// Held by one stream start at a time, from fetching its credentials to
+    /// cleaning up after itself. See `start_in_turn`.
+    starts: AsyncMutex<()>,
+    /// Keeps the host's suspend and resume calls whole and in order.
+    lifecycle: AsyncMutex<()>,
 }
 
 struct State<H> {
     issued: u64,
+    /// The host has hidden the interface. This belongs to the process, so it
+    /// holds without a local session and for every session opened meanwhile.
+    suspended: bool,
+    /// Host suspensions so far. A stream start compares it with the count
+    /// recorded in its admission, which also catches a suspension that has
+    /// been resumed since.
+    suspensions: u64,
     session: Option<Session<H>>,
+}
+
+/// One point in time, read from both clocks. The monotonic clock cannot be
+/// set, but on Linux and Android it stands still while the device sleeps.
+#[derive(Clone, Copy)]
+struct Moment {
+    monotonic: Instant,
+    wall: SystemTime,
+}
+
+impl Moment {
+    fn now() -> Self {
+        Self {
+            monotonic: Instant::now(),
+            wall: SystemTime::now(),
+        }
+    }
+}
+
+/// The time that counts against a session or confirmation limit: the longer of
+/// the two measurements, so either clock can end it. `wall` is absent when
+/// the host did not ask for it or the wall clock has moved backwards.
+fn elapsed(monotonic: Duration, wall: Option<Duration>) -> Duration {
+    wall.map_or(monotonic, |wall| wall.max(monotonic))
 }
 
 struct Session<H> {
@@ -111,11 +156,23 @@ struct Session<H> {
     client: Option<Arc<LiveClient>>,
     telemetry: Arc<TelemetryService>,
     confirmations: Confirmations,
-    /// Host suspensions seen by this session. A stream start compares it
-    /// with the count recorded in its admission.
-    suspensions: u64,
-    created_at: Instant,
-    last_used: Instant,
+    created_at: Moment,
+    last_used: Moment,
+}
+
+impl<H> Session<H> {
+    /// Authority for one request on this session and its current native
+    /// account generation. The caller holds the session lock.
+    fn admission(&self, suspensions: u64) -> Admission {
+        Admission {
+            session: self.id,
+            epoch: self
+                .client
+                .as_ref()
+                .map(|client| client.authorization_epoch()),
+            suspensions,
+        }
+    }
 }
 
 impl<H> Drop for Session<H> {
@@ -126,12 +183,13 @@ impl<H> Drop for Session<H> {
     }
 }
 
-fn telemetry_suspended() -> ServiceError {
-    ServiceError::new(
-        ErrorKind::Unavailable,
-        "telemetry_suspended",
-        "Live updates stopped because the app left the foreground. Start them again.",
-    )
+/// The native client a live session is opened with.
+#[derive(Debug, PartialEq, Eq)]
+enum NativeClient<'a> {
+    MemoryOnly,
+    /// Remembers a sign-in, sealed by a file in this directory.
+    Sealed(&'a Path),
+    Remembering,
 }
 
 /// 256 random bits as lowercase hexadecimal.
@@ -147,6 +205,20 @@ impl<H> AppService<H> {
         Self::with_lifetimes(Mode::Live, true, SESSION_IDLE, SESSION_LIFETIME)
     }
 
+    /// As [`AppService::live`], for a host with an existing directory that only
+    /// this app can use. It holds the seal of the remembered session, a random
+    /// value and not a credential. On Android, [`AppService::live`] cannot
+    /// remember a sign-in, because nothing is remembered there without a seal.
+    pub fn live_in(private_dir: PathBuf) -> Self {
+        Self::build(
+            Mode::Live,
+            true,
+            Some(private_dir),
+            SESSION_IDLE,
+            SESSION_LIFETIME,
+        )
+    }
+
     /// Rivian account access that never reads or writes an OS credential entry.
     pub fn live_session_only() -> Self {
         Self::with_lifetimes(Mode::Live, false, SESSION_IDLE, SESSION_LIFETIME)
@@ -159,18 +231,44 @@ impl<H> AppService<H> {
 
     /// Configurable lifetimes for deterministic boundary tests.
     pub fn with_lifetimes(mode: Mode, remember: bool, idle: Duration, lifetime: Duration) -> Self {
+        Self::build(mode, remember, None, idle, lifetime)
+    }
+
+    fn build(
+        mode: Mode,
+        remember: bool,
+        private_dir: Option<PathBuf>,
+        idle: Duration,
+        lifetime: Duration,
+    ) -> Self {
         Self {
             inner: Arc::new(Inner {
                 mode,
                 remember: remember && mode == Mode::Live,
+                private_dir,
                 idle,
                 lifetime,
+                wall_clock_limits: AtomicBool::new(false),
                 state: Mutex::new(State {
                     issued: 0,
+                    suspended: false,
+                    suspensions: 0,
                     session: None,
                 }),
+                starts: AsyncMutex::new(()),
+                lifecycle: AsyncMutex::new(()),
             }),
         }
+    }
+
+    /// Also measure the session limits and the two minutes of a command
+    /// confirmation with the wall clock, for a host whose device can sleep
+    /// while the process stays alive. A limit has passed when either clock says
+    /// so; a wall clock that moved backwards is ignored. It applies to every
+    /// clone of this service and cannot be turned off again.
+    pub fn with_wall_clock_limits(self) -> Self {
+        self.inner.wall_clock_limits.store(true, Ordering::SeqCst);
+        self
     }
 
     pub fn mode(&self) -> Mode {
@@ -181,6 +279,16 @@ impl<H> AppService<H> {
         self.inner.lifetime
     }
 
+    /// Whether the limits also count wall-clock time. See `with_wall_clock_limits`.
+    pub fn wall_clock_limits(&self) -> bool {
+        self.inner.wall_clock_limits.load(Ordering::SeqCst)
+    }
+
+    /// The directory given to [`AppService::live_in`], if the service has one.
+    pub fn private_dir(&self) -> Option<&Path> {
+        self.inner.private_dir.as_deref()
+    }
+
     fn lock(&self) -> Result<MutexGuard<'_, State<H>>, ServiceError> {
         self.inner
             .state
@@ -188,19 +296,35 @@ impl<H> AppService<H> {
             .map_err(|_| ServiceError::internal())
     }
 
-    fn expired(&self, session: &Session<H>, now: Instant) -> bool {
-        now.duration_since(session.created_at) >= self.inner.lifetime
-            || now.duration_since(session.last_used) >= self.inner.idle
+    fn between(&self, earlier: Moment, now: Moment) -> Duration {
+        let wall = self
+            .wall_clock_limits()
+            .then(|| now.wall.duration_since(earlier.wall).ok())
+            .flatten();
+        elapsed(now.monotonic.duration_since(earlier.monotonic), wall)
     }
 
-    fn info(&self, session: &Session<H>, now: Instant) -> SessionInfo {
+    fn expired(&self, session: &Session<H>, now: Moment) -> bool {
+        self.between(session.created_at, now) >= self.inner.lifetime
+            || self.between(session.last_used, now) >= self.inner.idle
+    }
+
+    fn info(&self, session: &Session<H>, now: Moment) -> SessionInfo {
         SessionInfo {
             mode: self.inner.mode,
             expires_in_seconds: self
                 .inner
                 .lifetime
-                .saturating_sub(now.duration_since(session.created_at))
+                .saturating_sub(self.between(session.created_at, now))
                 .as_secs(),
+        }
+    }
+
+    fn native_client(&self) -> NativeClient<'_> {
+        match &self.inner.private_dir {
+            _ if !self.inner.remember => NativeClient::MemoryOnly,
+            Some(directory) => NativeClient::Sealed(directory),
+            None => NativeClient::Remembering,
         }
     }
 
@@ -210,16 +334,18 @@ impl<H> AppService<H> {
         let client = match self.inner.mode {
             Mode::Demo => None,
             Mode::Live => Some(Arc::new(
-                if self.inner.remember {
-                    LiveClient::new()
-                } else {
-                    LiveClient::memory_only()
+                match self.native_client() {
+                    NativeClient::MemoryOnly => LiveClient::memory_only(),
+                    NativeClient::Sealed(directory) => {
+                        LiveClient::with_private_dir(directory, random_secret)
+                    }
+                    NativeClient::Remembering => LiveClient::new(),
                 }
                 .map_err(|_| ServiceError::internal())?,
             )),
         };
         let mut state = self.lock()?;
-        let now = Instant::now();
+        let now = Moment::now();
         state.issued = state.issued.wrapping_add(1);
         let session = Session {
             id: state.issued,
@@ -227,7 +353,6 @@ impl<H> AppService<H> {
             client: client.clone(),
             telemetry: Arc::new(TelemetryService::new()),
             confirmations: Confirmations::default(),
-            suspensions: 0,
             created_at: now,
             last_used: now,
         };
@@ -239,13 +364,16 @@ impl<H> AppService<H> {
         })
     }
 
-    /// Check expiry and the host's own credentials under one lock, then record use.
+    /// Check expiry and the host's own credentials, record use and capture the
+    /// admission, all under one lock: the admission always belongs to the
+    /// session whose credentials were checked. A refused check records no use
+    /// and returns no admission.
     pub fn authorize<T>(
         &self,
         check: impl FnOnce(&H) -> Result<T, ServiceError>,
-    ) -> Result<(SessionInfo, T), ServiceError> {
+    ) -> Result<(SessionInfo, Admission, T), ServiceError> {
         let mut state = self.lock()?;
-        let now = Instant::now();
+        let now = Moment::now();
         if state
             .session
             .as_ref()
@@ -253,37 +381,35 @@ impl<H> AppService<H> {
         {
             state.session = None;
         }
+        let suspensions = state.suspensions;
         let session = state
             .session
             .as_mut()
             .ok_or_else(ServiceError::unauthorized)?;
         let value = check(&session.host)?;
         session.last_used = now;
-        let info = self.info(session, now);
-        Ok((info, value))
+        Ok((
+            self.info(session, now),
+            session.admission(suspensions),
+            value,
+        ))
     }
 
-    /// Capture the local session and native account generation for one request.
+    /// Capture the local session and native account generation for one request,
+    /// for hosts that have no credentials of their own to check.
     pub fn admit(&self) -> Result<Admission, ServiceError> {
         let state = self.lock()?;
-        let session = state
+        state
             .session
             .as_ref()
-            .ok_or_else(ServiceError::unauthorized)?;
-        Ok(Admission {
-            session: session.id,
-            epoch: session
-                .client
-                .as_ref()
-                .map(|client| client.authorization_epoch()),
-            suspensions: session.suspensions,
-        })
+            .map(|session| session.admission(state.suspensions))
+            .ok_or_else(ServiceError::unauthorized)
     }
 
     /// Release native credentials on expiry even when the interface stops asking.
     pub fn expire_sessions(&self) {
         if let Ok(mut state) = self.inner.state.lock() {
-            let now = Instant::now();
+            let now = Moment::now();
             if state
                 .session
                 .as_ref()
@@ -297,7 +423,7 @@ impl<H> AppService<H> {
     /// The admitted local session must still be the open one.
     fn still_open(&self, admission: Admission) -> Result<(), ServiceError> {
         let mut state = self.lock()?;
-        let now = Instant::now();
+        let now = Moment::now();
         if !state
             .session
             .as_ref()
@@ -342,6 +468,21 @@ impl<H> AppService<H> {
         Ok((client, session.telemetry.clone(), epoch))
     }
 
+    /// How a result that follows native I/O reaches the caller: await the work,
+    /// return an upstream failure with its fixed status and code, and withhold
+    /// the value unless the admitted local session is still open. The caller
+    /// has already taken its native handles with `native`. Operations with a
+    /// sequence or an error mapping of their own make the same checks in place.
+    async fn release<T>(
+        &self,
+        admission: Admission,
+        work: impl Future<Output = Result<T, ApiError>>,
+    ) -> Result<T, ServiceError> {
+        let value = work.await.map_err(ServiceError::from_upstream)?;
+        self.still_open(admission)?;
+        Ok(value)
+    }
+
     pub fn catalog(&self, admission: Admission) -> Result<Value, ServiceError> {
         self.still_open(admission)?;
         if self.inner.mode == Mode::Demo {
@@ -361,18 +502,15 @@ impl<H> AppService<H> {
             return Ok(json!(rivian_core::demo_vehicles()));
         }
         let (client, _, epoch) = self.native(admission)?;
-        let result = client
-            .vehicles_at_epoch(epoch)
+        self.release(admission, client.vehicles_at_epoch(epoch))
             .await
-            .map_err(ServiceError::from_upstream)?;
-        self.still_open(admission)?;
-        Ok(result)
     }
 
     pub async fn account(&self, admission: Admission) -> Result<Value, ServiceError> {
         let (client, _, _) = self.native(admission)?;
-        let result = client.status().await;
-        self.still_open(admission)?;
+        let result = self
+            .release(admission, async { Ok(client.status().await) })
+            .await?;
         Ok(json!(result))
     }
 
@@ -395,11 +533,12 @@ impl<H> AppService<H> {
                 "Enter your Rivian email address and password.",
             ));
         }
-        let result = client
-            .login_with_remember(email, password, remember, epoch)
-            .await
-            .map_err(ServiceError::from_upstream)?;
-        self.still_open(admission)?;
+        let result = self
+            .release(
+                admission,
+                client.login_with_remember(email, password, remember, epoch),
+            )
+            .await?;
         let mut response = json!(result);
         let vault = client.vault_status().await;
         response["remember_problem"] =
@@ -421,21 +560,17 @@ impl<H> AppService<H> {
                 "Enter the verification code from Rivian.",
             ));
         }
-        let result = client
-            .verify_otp_at_epoch(code, epoch)
-            .await
-            .map_err(ServiceError::from_upstream)?;
-        self.still_open(admission)?;
+        let result = self
+            .release(admission, client.verify_otp_at_epoch(code, epoch))
+            .await?;
         Ok(json!(result))
     }
 
     pub async fn resend_otp(&self, admission: Admission) -> Result<Value, ServiceError> {
         let (client, _, epoch) = self.native(admission)?;
-        let result = client
-            .resend_otp_at_epoch(epoch)
-            .await
-            .map_err(ServiceError::from_upstream)?;
-        self.still_open(admission)?;
+        let result = self
+            .release(admission, client.resend_otp_at_epoch(epoch))
+            .await?;
         Ok(json!(result))
     }
 
@@ -513,11 +648,12 @@ impl<H> AppService<H> {
                 ));
             }
             let (client, _, epoch) = self.native(admission)?;
-            let data = client
-                .execute_read_at_epoch(operation_id, variables, epoch)
-                .await
-                .map_err(ServiceError::from_upstream)?;
-            self.still_open(admission)?;
+            let data = self
+                .release(
+                    admission,
+                    client.execute_read_at_epoch(operation_id, variables, epoch),
+                )
+                .await?;
             return Ok(json!({"data": data, "mode": "live"}));
         }
         if !rivian_core::validate_request(operation_id, variables).valid {
@@ -530,8 +666,9 @@ impl<H> AppService<H> {
 
     pub async fn vault(&self, admission: Admission) -> Result<Value, ServiceError> {
         let (client, _, _) = self.native(admission)?;
-        let result = client.vault_status().await;
-        self.still_open(admission)?;
+        let result = self
+            .release(admission, async { Ok(client.vault_status().await) })
+            .await?;
         Ok(json!(result))
     }
 
@@ -541,251 +678,10 @@ impl<H> AppService<H> {
         remember: bool,
     ) -> Result<Value, ServiceError> {
         let (client, _, epoch) = self.native(admission)?;
-        let result = client
-            .remember_at_epoch(remember, epoch)
-            .await
-            .map_err(ServiceError::from_upstream)?;
-        self.still_open(admission)?;
+        let result = self
+            .release(admission, client.remember_at_epoch(remember, epoch))
+            .await?;
         Ok(json!(result))
-    }
-
-    pub async fn telemetry_start(
-        &self,
-        admission: Admission,
-        vehicle_id: &str,
-    ) -> Result<Value, ServiceError> {
-        let (client, telemetry, epoch) = self.native(admission)?;
-        self.guarded_start(
-            admission,
-            async {
-                client
-                    .subscription_credentials_at_epoch(vehicle_id, epoch)
-                    .await
-                    .map_err(ServiceError::from_upstream)
-            },
-            |credentials| async {
-                telemetry
-                    .start(credentials)
-                    .await
-                    .map_err(ServiceError::from_upstream)
-            },
-            || telemetry.stop(),
-        )
-        .await?;
-        Ok(json!(telemetry.snapshot().await))
-    }
-
-    /// The order every stream start follows. The caller supplies the I/O, so
-    /// the order is tested without a network: fetch credentials, check the
-    /// local session again, start. A host suspension after the request was
-    /// admitted never leaves a stream running.
-    async fn guarded_start<C, CF, S, SF, T, TF>(
-        &self,
-        admission: Admission,
-        credentials: CF,
-        start: S,
-        stop: T,
-    ) -> Result<(), ServiceError>
-    where
-        CF: Future<Output = Result<C, ServiceError>>,
-        S: FnOnce(C) -> SF,
-        SF: Future<Output = Result<(), ServiceError>>,
-        T: FnOnce() -> TF,
-        TF: Future<Output = ()>,
-    {
-        let credentials = credentials.await?;
-        // The local session may have ended or expired while credentials were fetched.
-        self.still_open(admission)?;
-        if self.suspended_since(admission)? {
-            return Err(telemetry_suspended());
-        }
-        start(credentials).await?;
-        if self.suspended_since(admission)? {
-            stop().await;
-            return Err(telemetry_suspended());
-        }
-        self.still_open(admission)
-    }
-
-    /// Whether the host suspended the interface after this request was admitted.
-    fn suspended_since(&self, admission: Admission) -> Result<bool, ServiceError> {
-        let state = self.lock()?;
-        state
-            .session
-            .as_ref()
-            .filter(|session| session.id == admission.session)
-            .map(|session| session.suspensions != admission.suspensions)
-            .ok_or_else(ServiceError::unauthorized)
-    }
-
-    pub async fn telemetry_stop(&self, admission: Admission) -> Result<Value, ServiceError> {
-        let (client, telemetry, epoch) = self.native(admission)?;
-        if client.authorization_epoch() != epoch {
-            return Err(ServiceError::account_changed());
-        }
-        telemetry
-            .stop_at_epoch(epoch)
-            .await
-            .map_err(ServiceError::from_upstream)?;
-        self.still_open(admission)?;
-        Ok(json!(telemetry.snapshot().await))
-    }
-
-    pub async fn telemetry_snapshot(&self, admission: Admission) -> Result<Value, ServiceError> {
-        let (client, telemetry, _) = self.native(admission)?;
-        let snapshot = telemetry.snapshot().await;
-        if let Some(source_epoch) = snapshot.authorization_epoch {
-            if client.authorization_epoch() != source_epoch {
-                // A delayed poll must neither return an earlier account's readings
-                // nor stop or invalidate a newer connection.
-                self.still_open(admission)?;
-                return Ok(json!({
-                    "state": "stopped", "vehicle_id": null, "compatibility": "unverified",
-                    "readings": null, "raw_topics": [], "error_code": "session_revoked",
-                }));
-            }
-            if snapshot.state == ConnectionState::AuthenticationRequired
-                && snapshot.error_code == Some("account_auth_required")
-            {
-                client.require_sign_in_at_epoch(source_epoch).await;
-            }
-        }
-        self.still_open(admission)?;
-        Ok(json!(snapshot))
-    }
-
-    /// Host lifecycle hook: the interface is no longer visible, so stop the
-    /// selected-vehicle stream, including one whose start is still in flight.
-    /// Not an owner request, so it needs no admission.
-    pub async fn suspend_telemetry(&self) {
-        let telemetry = self.lock().ok().and_then(|mut state| {
-            state.session.as_mut().map(|session| {
-                session.suspensions = session.suspensions.wrapping_add(1);
-                session.telemetry.clone()
-            })
-        });
-        if let Some(telemetry) = telemetry {
-            telemetry.stop().await;
-        }
-    }
-
-    /// Resolve an exact reviewed document to an existing fixed operation.
-    pub fn admit_document(
-        &self,
-        admission: Admission,
-        endpoint: &str,
-        operation_name: &str,
-        document: &str,
-        variables: &Value,
-    ) -> Result<Value, ServiceError> {
-        self.native(admission)?;
-        let operation_id = rivian_core::live::admit_document(endpoint, operation_name, document)
-            .ok_or_else(ServiceError::invalid)?;
-        if !rivian_core::live::validate_request(&operation_id, variables).valid {
-            return Err(ServiceError::invalid());
-        }
-        Ok(json!({
-            "admitted": true,
-            "requires_confirmation": rivian_core::live::requires_confirmation(&operation_id),
-            "operation_id": operation_id,
-            "variables": variables,
-        }))
-    }
-
-    pub async fn prepare_command(
-        &self,
-        admission: Admission,
-        operation_id: &str,
-        variables: &Value,
-    ) -> Result<Value, ServiceError> {
-        let (client, _, epoch) = self.native(admission)?;
-        if !rivian_core::live::requires_confirmation(operation_id)
-            || !rivian_core::live::validate_request(operation_id, variables).valid
-        {
-            return Err(ServiceError::invalid());
-        }
-        let vehicle = variables
-            .get("vehicle_id")
-            .and_then(Value::as_str)
-            .ok_or_else(ServiceError::invalid)?;
-        client
-            .check_vehicle_access_at_epoch(vehicle, epoch)
-            .await
-            .map_err(ServiceError::from_upstream)?;
-        self.still_open(admission)?;
-        let id = random_secret().map_err(|_| ServiceError::internal())?;
-        let mut state = self.lock()?;
-        let session = state
-            .session
-            .as_mut()
-            .filter(|session| session.id == admission.session)
-            .ok_or_else(ServiceError::unauthorized)?;
-        if !session.confirmations.issue(
-            id.clone(),
-            operation_id.to_owned(),
-            variables.clone(),
-            epoch,
-            Instant::now(),
-        ) {
-            return Err(ServiceError::new(
-                ErrorKind::RateLimited,
-                "confirmation_limit",
-                "Too many pending changes. Wait two minutes before preparing another change.",
-            ));
-        }
-        Ok(json!({
-            "confirmation_id": id, "operation_id": operation_id,
-            "variables": variables, "expires_in_seconds": 120,
-        }))
-    }
-
-    pub async fn execute_command(
-        &self,
-        admission: Admission,
-        confirmation_id: &str,
-    ) -> Result<Value, ServiceError> {
-        let (client, _, epoch) = self.native(admission)?;
-        if confirmation_id.len() != 64 {
-            return Err(ServiceError::invalid());
-        }
-        let ticket = {
-            let mut state = self.lock()?;
-            state
-                .session
-                .as_mut()
-                .filter(|session| session.id == admission.session)
-                .ok_or_else(ServiceError::unauthorized)?
-                .confirmations
-                .consume(confirmation_id, epoch, Instant::now())
-                .ok_or(ServiceError::new(
-                    ErrorKind::Invalid,
-                    "confirmation_expired",
-                    "Review the change again. Its confirmation expired, was already used, or belongs to an earlier account connection.",
-                ))?
-        };
-        let data = client
-            .execute_confirmed(&ticket.operation_id, &ticket.variables, ticket.epoch)
-            .await
-            .map_err(|error| {
-                if matches!(
-                    error.code(),
-                    "command_outcome_unknown"
-                        | "upstream_unavailable"
-                        | "upstream_error"
-                        | "upstream_schema"
-                        | "response_too_large"
-                ) {
-                    ServiceError::new(
-                        ErrorKind::Upstream,
-                        "command_outcome_unknown",
-                        "The change's outcome could not be confirmed. Check the vehicle name before preparing another change; it will not be retried automatically.",
-                    )
-                } else {
-                    ServiceError::from_upstream(error)
-                }
-            })?;
-        self.still_open(admission)?;
-        Ok(json!({"mode": "live", "data": data}))
     }
 
     /// End the local session, clear native account state and attempt to remove
@@ -793,6 +689,9 @@ impl<H> AppService<H> {
     pub async fn end_session(&self, admission: Admission) -> Result<Value, ServiceError> {
         let client = {
             let mut state = self.lock()?;
+            // Matched by identity, not expiry: ending is what the owner asked
+            // for and only removes state, including the remembered sign-in, so
+            // a session that expired without being swept can still be ended.
             if !state
                 .session
                 .as_ref()
@@ -822,6 +721,7 @@ impl<H> AppService<H> {
     /// earlier remembered sign-in. The host then stops itself.
     pub fn close_session(&self, admission: Admission) -> Result<(), ServiceError> {
         let mut state = self.lock()?;
+        // By identity, not expiry, as in `end_session`: closing only removes state.
         if !state
             .session
             .as_ref()

@@ -29,6 +29,12 @@ keyring = { version = "3.6.3", default-features = false, features = ["windows-na
 [target.'cfg(target_os = "linux")'.dependencies]
 keyring = { version = "3.6.3", default-features = false, features = ["sync-secret-service", "crypto-rust", "vendored"] }
 
+# Android Keystore-encrypted entry in the app's private storage. keyring-core
+# always compiles its in-memory `mock` store; this project never refers to it.
+[target.'cfg(target_os = "android")'.dependencies]
+android-native-keyring-store = "2.0"
+keyring-core = "1.1"
+
 [dev-dependencies]
 axum = "0.8"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "sync", "time"] }

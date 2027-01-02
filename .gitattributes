@@ -1,2 +1,3 @@
 # Preserve verbatim upstream license notices without source whitespace diagnostics.
 docs/dependency-licenses/** -whitespace linguist-vendored
+docs/ANDROID-THIRD-PARTY-NOTICES.md text eol=lf

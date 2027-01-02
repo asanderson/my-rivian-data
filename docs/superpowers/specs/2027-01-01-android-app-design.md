@@ -1,7 +1,10 @@
 # Android app design
 
-Status: proposed design for owner review, 2027-01-01. Nothing in this document is
-implemented. The diagrams are planned-design drawings and say so in their headers.
+Status: design of 2027-01-01. Phases A to C of the implementation plan are
+implemented, and nothing has yet run on an Android emulator or device; see the
+plan's status table and
+[Changes made during implementation](#changes-made-during-implementation). The
+diagrams are planned-design drawings and say so in their headers.
 
 This design answers the owner's request for a plan to produce an Android app with
 the same features as the existing web app, to the extent possible, with
@@ -284,3 +287,28 @@ iOS; Google Play or F-Droid distribution; an automatic updater; background
 collection, notifications or widgets; physical vehicle controls, key enrollment
 and command signing; vehicle history storage; biometric prompts; any change to the
 fixed operation catalog.
+
+## Changes made during implementation
+
+Phases A to C of the plan are implemented. The built code departs from this
+design in the following ways; the plan's phase files record the details.
+
+- **Remembered sign-in on Android.** The Keystore library reports a failed file
+  write as success. The vault therefore also keeps a seal file in the app's
+  private directory and restores a stored session only when the two match.
+  Removal removes the seal first. Without a private directory the store is
+  unavailable and sign-in stays memory-only.
+- **Session limits on Android.** The idle, lifetime and confirmation limits
+  also count wall-clock time, because a monotonic clock can stand still while a
+  phone sleeps. Desktop limits are unchanged.
+- **Live updates.** Being hidden is a state of the native service: a stream
+  start while the app is hidden is refused, and starting is allowed again when
+  the app returns.
+- **Start order and navigation.** The window is created only after the native
+  service exists, and the WebView may navigate only within the bundled
+  interface.
+- **Signing.** The key file names the channel it may sign. The build script and
+  Gradle refuse a key from the other channel.
+
+Nothing has run on an Android emulator or device yet, so the emulator and
+device rows under Verification strategy are still open.

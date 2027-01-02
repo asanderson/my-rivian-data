@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">"My Rivian Data"</string>
+    <string name="main_activity_title">"My Rivian Data"</string>
+    <string name="switch_mode_title">"Switch modes?"</string>
+    <string name="switch_to_sample">"My Rivian Data will restart with fictional sample vehicles. Your current session will close."</string>
+    <string name="switch_to_account">"My Rivian Data will restart for Rivian account access. The sample session will close."</string>
+    <string name="switch_mode_confirm">"Restart"</string>
+</resources>
