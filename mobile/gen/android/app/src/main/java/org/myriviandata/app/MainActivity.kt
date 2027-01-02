@@ -19,7 +19,10 @@ class MainActivity : TauriActivity() {
     LaunchMode.fix(intent)
     // The page is always light, so the system bars need dark icons even in system dark mode.
     val lightBars = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
-    enableEdgeToEdge(statusBarStyle = lightBars, navigationBarStyle = lightBars)
+    enableEdgeToEdge(
+      statusBarStyle = lightBars,
+      navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.argb(0x80, 0x1b, 0x1b, 0x1b))
+    )
     super.onCreate(savedInstanceState)
     // The activity can be recreated in a living process by the other launcher entry.
     offerModeSwitch(intent)
