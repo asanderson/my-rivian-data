@@ -33,7 +33,8 @@ none has no such file at the top level of its archive. The Rust library's
 A platform binary of an npm tool is a package that the tool lists as optional,
 that is named after it (the tool's name and a hyphen, or the npm scope that
 carries the tool's name) and that has the same version and declared license.
-The tool's files are retained once, and none separately for the binary. A row
+The binary's row links the tool's files, and the generator retains none for the
+binary itself. A row
 marked `none retained` is an optional build package for particular systems that
 was not installed where this index was generated: no file of it is retained,
 and this does not say that it publishes none.
