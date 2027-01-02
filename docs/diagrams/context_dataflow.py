@@ -29,7 +29,7 @@ def context():
     d.text(850, 1044, "Verified TLS", size=16)
     d.arrow([(1050, 1100), (1050, 735)])
     d.box(40, 1100, 530, 165, "Explicit --demo mode", "Fictional vehicles and fixed sample readings.\nNo credential entry or outbound Rivian traffic.\nFailed live requests never become demo data.\nPhysical controls and enrollment remain blocked.", fill=AMBER)
-    d.box(40, 1310, 1120, 90, "Phase 2: Tauri on Android / iOS · not implemented", "Reuse native Rust + React through native invocations, without an Axum server on the phone.", fill=AMBER, dashed=True)
+    d.box(40, 1310, 1120, 90, "Android app · same native core through Tauri", "Fixed in-process commands, no Axum server on the phone; see the Android diagrams. iOS is not implemented.", fill=AMBER, dashed=True)
     d.footer("Unverified: real accounts, cross-OS acceptance, release signing and independent Anthropic acceptance.")
     return d.save()
 

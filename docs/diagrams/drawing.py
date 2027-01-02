@@ -15,13 +15,14 @@ PAPER = "#f7f9f4"
 
 
 class Diagram:
-    def __init__(self, filename, title, subtitle, width=1200, height=1000):
+    def __init__(self, filename, title, subtitle, width=1200, height=1000,
+                 kicker="MY RIVIAN DATA  /  PHASE 1"):
         self.filename = filename
         self.width, self.height = width, height
         self.scale = 2
         self.image = Image.new("RGB", (width * 2, height * 2), PAPER)
         self.draw = ImageDraw.Draw(self.image)
-        self.text(40, 30, "MY RIVIAN DATA  /  PHASE 1", size=14, color=MUTED)
+        self.text(40, 30, kicker, size=14, color=MUTED)
         self.text(40, 63, title, size=32, bold=True)
         self.text(40, 111, subtitle, size=18, color=MUTED)
 
