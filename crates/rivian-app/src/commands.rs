@@ -44,11 +44,11 @@ impl<H> AppService<H> {
             .get("vehicle_id")
             .and_then(Value::as_str)
             .ok_or_else(ServiceError::invalid)?;
-        client
-            .check_vehicle_access_at_epoch(vehicle, epoch)
-            .await
-            .map_err(ServiceError::from_upstream)?;
-        self.still_open(admission)?;
+        self.release(
+            admission,
+            client.check_vehicle_access_at_epoch(vehicle, epoch),
+        )
+        .await?;
         let id = random_secret().map_err(|_| ServiceError::internal())?;
         let mut state = self.lock()?;
         let session = state

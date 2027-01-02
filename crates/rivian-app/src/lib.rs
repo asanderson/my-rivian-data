@@ -18,10 +18,11 @@ mod telemetry;
 pub use error::{ErrorKind, ServiceError};
 
 use confirmations::Confirmations;
-use rivian_api::LiveClient;
 use rivian_api::telemetry::TelemetryService;
+use rivian_api::{ApiError, LiveClient};
 use serde::Serialize;
 use serde_json::{Value, json};
+use std::future::Future;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime};
@@ -411,6 +412,21 @@ impl<H> AppService<H> {
         Ok((client, session.telemetry.clone(), epoch))
     }
 
+    /// How a result that follows native I/O reaches the caller: await the work,
+    /// return an upstream failure with its fixed status and code, and withhold
+    /// the value unless the admitted local session is still open. The caller
+    /// has already taken its native handles with `native`. Operations with a
+    /// sequence or an error mapping of their own make the same checks in place.
+    async fn release<T>(
+        &self,
+        admission: Admission,
+        work: impl Future<Output = Result<T, ApiError>>,
+    ) -> Result<T, ServiceError> {
+        let value = work.await.map_err(ServiceError::from_upstream)?;
+        self.still_open(admission)?;
+        Ok(value)
+    }
+
     pub fn catalog(&self, admission: Admission) -> Result<Value, ServiceError> {
         self.still_open(admission)?;
         if self.inner.mode == Mode::Demo {
@@ -430,18 +446,15 @@ impl<H> AppService<H> {
             return Ok(json!(rivian_core::demo_vehicles()));
         }
         let (client, _, epoch) = self.native(admission)?;
-        let result = client
-            .vehicles_at_epoch(epoch)
+        self.release(admission, client.vehicles_at_epoch(epoch))
             .await
-            .map_err(ServiceError::from_upstream)?;
-        self.still_open(admission)?;
-        Ok(result)
     }
 
     pub async fn account(&self, admission: Admission) -> Result<Value, ServiceError> {
         let (client, _, _) = self.native(admission)?;
-        let result = client.status().await;
-        self.still_open(admission)?;
+        let result = self
+            .release(admission, async { Ok(client.status().await) })
+            .await?;
         Ok(json!(result))
     }
 
@@ -464,11 +477,12 @@ impl<H> AppService<H> {
                 "Enter your Rivian email address and password.",
             ));
         }
-        let result = client
-            .login_with_remember(email, password, remember, epoch)
-            .await
-            .map_err(ServiceError::from_upstream)?;
-        self.still_open(admission)?;
+        let result = self
+            .release(
+                admission,
+                client.login_with_remember(email, password, remember, epoch),
+            )
+            .await?;
         let mut response = json!(result);
         let vault = client.vault_status().await;
         response["remember_problem"] =
@@ -490,21 +504,17 @@ impl<H> AppService<H> {
                 "Enter the verification code from Rivian.",
             ));
         }
-        let result = client
-            .verify_otp_at_epoch(code, epoch)
-            .await
-            .map_err(ServiceError::from_upstream)?;
-        self.still_open(admission)?;
+        let result = self
+            .release(admission, client.verify_otp_at_epoch(code, epoch))
+            .await?;
         Ok(json!(result))
     }
 
     pub async fn resend_otp(&self, admission: Admission) -> Result<Value, ServiceError> {
         let (client, _, epoch) = self.native(admission)?;
-        let result = client
-            .resend_otp_at_epoch(epoch)
-            .await
-            .map_err(ServiceError::from_upstream)?;
-        self.still_open(admission)?;
+        let result = self
+            .release(admission, client.resend_otp_at_epoch(epoch))
+            .await?;
         Ok(json!(result))
     }
 
@@ -582,11 +592,12 @@ impl<H> AppService<H> {
                 ));
             }
             let (client, _, epoch) = self.native(admission)?;
-            let data = client
-                .execute_read_at_epoch(operation_id, variables, epoch)
-                .await
-                .map_err(ServiceError::from_upstream)?;
-            self.still_open(admission)?;
+            let data = self
+                .release(
+                    admission,
+                    client.execute_read_at_epoch(operation_id, variables, epoch),
+                )
+                .await?;
             return Ok(json!({"data": data, "mode": "live"}));
         }
         if !rivian_core::validate_request(operation_id, variables).valid {
@@ -599,8 +610,9 @@ impl<H> AppService<H> {
 
     pub async fn vault(&self, admission: Admission) -> Result<Value, ServiceError> {
         let (client, _, _) = self.native(admission)?;
-        let result = client.vault_status().await;
-        self.still_open(admission)?;
+        let result = self
+            .release(admission, async { Ok(client.vault_status().await) })
+            .await?;
         Ok(json!(result))
     }
 
@@ -610,11 +622,9 @@ impl<H> AppService<H> {
         remember: bool,
     ) -> Result<Value, ServiceError> {
         let (client, _, epoch) = self.native(admission)?;
-        let result = client
-            .remember_at_epoch(remember, epoch)
-            .await
-            .map_err(ServiceError::from_upstream)?;
-        self.still_open(admission)?;
+        let result = self
+            .release(admission, client.remember_at_epoch(remember, epoch))
+            .await?;
         Ok(json!(result))
     }
 

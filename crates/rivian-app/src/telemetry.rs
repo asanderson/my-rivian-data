@@ -122,11 +122,8 @@ impl<H> AppService<H> {
         if client.authorization_epoch() != epoch {
             return Err(ServiceError::account_changed());
         }
-        telemetry
-            .stop_at_epoch(epoch)
-            .await
-            .map_err(ServiceError::from_upstream)?;
-        self.still_open(admission)?;
+        self.release(admission, telemetry.stop_at_epoch(epoch))
+            .await?;
         Ok(json!(telemetry.snapshot().await))
     }
 
