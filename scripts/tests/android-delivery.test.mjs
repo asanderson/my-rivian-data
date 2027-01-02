@@ -6,7 +6,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { crc32 } from 'node:zlib';
 import { APACHE_2_0, assertApk, assertNativeBuild, expectedSigner, gradleLockFiles, lockedVersion, missingNotices, parseBadging, parseSigners, property, startHere } from '../lib/android-delivery.mjs';
-import { checkManifest, parseManifest } from '../lib/android-manifest.mjs';
+import { checkManifest, parseManifest, SDK } from '../lib/android-manifest.mjs';
 import { lockedModules, recordedArtifacts } from '../lib/maven-notices.mjs';
 import { root } from '../lib/process.mjs';
 import { createSboms } from '../lib/sbom.mjs';
@@ -144,6 +144,35 @@ test('the merged manifest of a real APK is on the list, and every change to it i
   for (const [what, [text, message]] of Object.entries(cases)) assert.throws(() => checkManifest(parseManifest(text), 'development'), message, what);
   for (const name of ['RestartActivity', 'InitializationProvider']) {
     assert.throws(() => checkManifest(parseManifest(changed(manifestText, name, 'Gone')), 'development'), new RegExp(`missing (activity|provider) \\S+${name}`));
+  }
+});
+
+test('values, IDs and elements that only look right are refused', () => {
+  // All of these are constructed from the real dump.
+  const A = 'A: http://schemas.android.com/apk/res/android:';
+  const sdk = `      E: uses-sdk (line=7)\n        ${A}minSdkVersion(0x0101020c)=24\n        ${A}targetSdkVersion(0x01010270)=37\n`;
+  const theme = `        ${A}theme(0x01010000)=@0x7f100274\n`;
+  const cases = {
+    // Android goes by the ID, and this one is that of debuggable.
+    'an allowed name with another ID': [changed(manifestText, theme, `        ${A}theme(0x0101000f)=true\n`), /application: android:theme has the ID 0x0101000f, expected the ID 0x01010000/],
+    'an allowed name without an ID': [changed(manifestText, theme, `        ${A}theme=@0x7f100274\n`), /application: android:theme has no ID/],
+    'a plain attribute with an ID': [changed(manifestText, 'A: platformBuildVersionCode=37', 'A: platformBuildVersionCode(0x0101000f)=37'), /platformBuildVersionCode has the ID 0x0101000f, expected no ID/],
+    'another component factory': [changed(manifestText, 'androidx.core.app.CoreComponentFactory', 'com.example.Factory'), /android:appComponentFactory is "com\.example\.Factory"/],
+    'extracted native libraries': [changed(manifestText, 'extractNativeLibs(0x010104ea)=false', 'extractNativeLibs(0x010104ea)=true'), /android:extractNativeLibs is true, expected false/],
+    'a second uses-sdk': [changed(manifestText, sdk, sdk + sdk), /2 uses-sdk elements, expected 1/],
+    'no uses-sdk': [changed(manifestText, sdk, ''), /0 uses-sdk elements, expected 1/],
+    'another minimum': [changed(manifestText, 'minSdkVersion(0x0101020c)=24', 'minSdkVersion(0x0101020c)=21'), /android:minSdkVersion is 21, expected 24/],
+    'another target': [changed(manifestText, 'targetSdkVersion(0x01010270)=37', 'targetSdkVersion(0x01010270)=28'), /android:targetSdkVersion is 28, expected 37/],
+  };
+  for (const [what, [text, message]] of Object.entries(cases)) assert.throws(() => checkManifest(parseManifest(text), 'development'), message, what);
+  const gradle = readFileSync(path.join(root, 'mobile/gen/android/app/build.gradle.kts'), 'utf8');
+  assert.deepEqual({ min: Number(gradle.match(/\bminSdk = (\d+)/)[1]), target: Number(gradle.match(/\btargetSdk = (\d+)/)[1]) }, SDK);
+});
+
+test('a signer whose digest line cannot be read is not ignored', () => {
+  // Constructed: no known apksigner words a digest like this.
+  for (const [text, signer] of [[fixture('apksigner-36.0.0.txt'), 'Signer #2'], [fixture('apksigner-ci-runner.txt'), 'V3 Signer:']]) {
+    assert.throws(() => parseSigners(`${text}${signer} certificate DN: CN=other\n${signer} certificate digest (SHA-256): ${other}\n`), /names a signer without a certificate digest/);
   }
 });
 

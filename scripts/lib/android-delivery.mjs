@@ -1,7 +1,7 @@
 // Facts read back from the built APK, and the note that goes with it. Packaging fails
 // closed when the package is not the expected app, is debuggable, was built from
 // another source or is not signed by exactly one key.
-import { applicationIdOf, checkManifest, launcherLabels } from './android-manifest.mjs';
+import { applicationIdOf, checkManifest, launcherLabels, SDK } from './android-manifest.mjs';
 import { zipFiles } from './zip.mjs';
 
 export const ABIS = ['arm64-v8a', 'armeabi-v7a', 'x86_64'];
@@ -18,6 +18,11 @@ export function parseSigners(output) {
   if (unread !== undefined) throw new Error(`Unreadable certificate digest from apksigner: ${unread.slice(0, 100)}`);
   const certificates = new Set(digests);
   if (certificates.size !== 1) throw new Error(`Expected exactly one APK signing certificate, found ${certificates.size}.`);
+  // Each signer is named with its certificate's DN. One without a digest line read above is not ignored.
+  const signers = line => [...output.matchAll(line)].map(match => match[1]).sort().join('\n');
+  if (signers(/^(.*)certificate DN:/gm) !== signers(/^(.*)certificate SHA-256 digest:/gm)) {
+    throw new Error('apksigner names a signer without a certificate digest, or a digest without its signer.');
+  }
   return digests[0];
 }
 
@@ -42,7 +47,7 @@ export function assertApk({ badging, manifest, channel, version, versionCode, ce
   if (badging.testOnly) throw new Error('The APK is marked test-only.');
   if (badging.versionName !== version) throw new Error(`APK version ${badging.versionName} does not match the source version ${version}.`);
   if (badging.versionCode !== versionCode) throw new Error(`APK version code ${badging.versionCode} is not ${versionCode}, the code of version ${version}.`);
-  if (badging.minSdk !== 24) throw new Error(`Unexpected minimum Android API level ${badging.minSdk}.`);
+  if (badging.minSdk !== SDK.min) throw new Error(`Unexpected minimum Android API level ${badging.minSdk}.`);
   if (badging.abis.join(',') !== ABIS.join(',')) throw new Error(`Unexpected native libraries: ${badging.abis.join(', ') || 'none'}.`);
   const labels = launcherLabels(channel);
   if (badging.label !== labels.account) throw new Error(`Unexpected application label ${badging.label}; ${channel} builds use ${labels.account}.`);
