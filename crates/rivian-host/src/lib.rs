@@ -134,8 +134,14 @@ impl AppState {
         self.inner.service.expire_sessions();
     }
 
-    fn session_info(&self, headers: &HeaderMap, require_csrf: bool) -> Result<Value, ApiError> {
-        let (info, csrf) = self.inner.service.authorize(|http: &HttpSecrets| {
+    /// Check this request's browser credentials and capture its authority from
+    /// the session they were checked against.
+    fn authorize(
+        &self,
+        headers: &HeaderMap,
+        require_csrf: bool,
+    ) -> Result<(Value, Admission), ApiError> {
+        let (info, admission, csrf) = self.inner.service.authorize(|http: &HttpSecrets| {
             let provided = cookie_value(headers, &self.inner.cookie_name)
                 .ok_or_else(ServiceError::unauthorized)?;
             // A localhost cookie is not isolated by port. Require an independent,
@@ -156,11 +162,17 @@ impl AppState {
             }
             Ok(http.csrf.clone())
         })?;
-        Ok(json!({
+        let session = json!({
             "mode": info.mode.as_str(),
             "csrf_token": csrf,
             "expires_in_seconds": info.expires_in_seconds,
-        }))
+        });
+        Ok((session, admission))
+    }
+
+    fn session_info(&self, headers: &HeaderMap, require_csrf: bool) -> Result<Value, ApiError> {
+        self.authorize(headers, require_csrf)
+            .map(|(session, _)| session)
     }
 }
 
@@ -301,17 +313,12 @@ async fn boundary(State(state): State<AppState>, mut request: Request, next: Nex
     }
     let path = request.uri().path();
     if path.starts_with("/api/") && path != "/api/bootstrap" && path != "/api/health" {
-        if let Err(error) = state.session_info(headers, unsafe_method) {
-            return error.into_response();
-        }
         // Capture account authority BEFORE body extraction or any queued async work.
-        match state.inner.service.admit() {
-            // Failing closed on purpose: an admission error means the session
-            // ended after the check above, so the request goes no further.
-            Ok(admission) => {
+        match state.authorize(headers, unsafe_method) {
+            Ok((_, admission)) => {
                 request.extensions_mut().insert(admission);
             }
-            Err(error) => return ApiError(error).into_response(),
+            Err(error) => return error.into_response(),
         }
     }
     next.run(request).await

@@ -1,6 +1,8 @@
 use super::*;
 use serde_json::json;
 
+mod session_limits;
+
 fn open<H>(service: &AppService<H>, host: H) -> Admission {
     service.open_session(host).unwrap();
     service.admit().unwrap()
@@ -163,7 +165,7 @@ async fn host_credentials_are_checked_under_the_session_lock() {
         "session_required"
     );
     service.open_session("host-secret").unwrap();
-    let (info, matched) = service
+    let (info, _, matched) = service
         .authorize(|secret| Ok(*secret == "host-secret"))
         .unwrap();
     assert!(matched);

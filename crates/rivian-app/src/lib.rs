@@ -119,6 +119,21 @@ struct Session<H> {
     last_used: Instant,
 }
 
+impl<H> Session<H> {
+    /// Authority for one request on this session and its current native
+    /// account generation. The caller holds the session lock.
+    fn admission(&self) -> Admission {
+        Admission {
+            session: self.id,
+            epoch: self
+                .client
+                .as_ref()
+                .map(|client| client.authorization_epoch()),
+            suspensions: self.suspensions,
+        }
+    }
+}
+
 impl<H> Drop for Session<H> {
     fn drop(&mut self) {
         if let Some(client) = &self.client {
@@ -232,11 +247,14 @@ impl<H> AppService<H> {
         })
     }
 
-    /// Check expiry and the host's own credentials under one lock, then record use.
+    /// Check expiry and the host's own credentials, record use and capture the
+    /// admission, all under one lock: the admission always belongs to the
+    /// session whose credentials were checked. A refused check records no use
+    /// and returns no admission.
     pub fn authorize<T>(
         &self,
         check: impl FnOnce(&H) -> Result<T, ServiceError>,
-    ) -> Result<(SessionInfo, T), ServiceError> {
+    ) -> Result<(SessionInfo, Admission, T), ServiceError> {
         let mut state = self.lock()?;
         let now = Instant::now();
         if state
@@ -252,25 +270,18 @@ impl<H> AppService<H> {
             .ok_or_else(ServiceError::unauthorized)?;
         let value = check(&session.host)?;
         session.last_used = now;
-        let info = self.info(session, now);
-        Ok((info, value))
+        Ok((self.info(session, now), session.admission(), value))
     }
 
-    /// Capture the local session and native account generation for one request.
+    /// Capture the local session and native account generation for one request,
+    /// for hosts that have no credentials of their own to check.
     pub fn admit(&self) -> Result<Admission, ServiceError> {
         let state = self.lock()?;
-        let session = state
+        state
             .session
             .as_ref()
-            .ok_or_else(ServiceError::unauthorized)?;
-        Ok(Admission {
-            session: session.id,
-            epoch: session
-                .client
-                .as_ref()
-                .map(|client| client.authorization_epoch()),
-            suspensions: session.suspensions,
-        })
+            .map(Session::admission)
+            .ok_or_else(ServiceError::unauthorized)
     }
 
     /// Release native credentials on expiry even when the interface stops asking.
