@@ -1,13 +1,26 @@
 # Third-party notices for the Android app
 
 This index covers every registry package in `mobile/Cargo.lock`, including
-target-specific, optional and build dependencies. It is deliberately broader
-than the code linked into one APK. License names are the terms each package
-declares in its published manifest. License, copyright and notice files are
-retained verbatim from the published archives under `dependency-licenses/`;
-a package that publishes no such file is marked and nothing is invented for it.
-Interface (npm) packages are listed in [the desktop notices](THIRD-PARTY-NOTICES.md).
+target-specific, optional and build dependencies, many of which are not linked
+into an APK, and every package in `mobile/package-lock.json`, which locks the
+build tool. It does not cover the libraries that Gradle resolves when an APK
+is built, such as AndroidX, Material Components and the Kotlin standard
+library. An APK can contain them, but they are not locked in this repository
+and not listed here yet.
+
+The npm packages of the interface are listed in
+[the desktop notices](THIRD-PARTY-NOTICES.md); this index does not check that
+list against the interface's lock.
+
+License names are the terms each package declares in its published manifest or,
+for npm packages, in the lock. Notice files are retained under
+`dependency-licenses/`. They are verbatim copies from the published archive
+or, where `UPSTREAM-SOURCE.json` beside them says so, from the upstream source
+it names. A package marked as publishing none has no license, copyright or
+notice file at the top level of its archive, and nothing is invented for it.
 Project source uses the repository GNU GPLv3 license (`GPL-3.0-only`).
+
+## Rust packages
 
 | Component | Version | Declared license | Included notices |
 | --- | --- | --- | --- |
@@ -51,16 +64,16 @@ Project source uses the repository GNU GPLv3 license (`GPL-3.0-only`).
 | cairo-rs | 0.22.11 | MIT | [files](dependency-licenses/cairo-rs-0.22.11/) |
 | cairo-sys-rs | 0.22.9 | MIT | [files](dependency-licenses/cairo-sys-rs-0.22.9/) |
 | camino | 1.2.6 | MIT OR Apache-2.0 | [files](dependency-licenses/camino-1.2.6/) |
+| cargo-platform | 0.3.5 | MIT OR Apache-2.0 | [files](dependency-licenses/cargo-platform-0.3.5/) |
 | cargo_metadata | 0.23.1 | MIT | [files](dependency-licenses/cargo_metadata-0.23.1/) |
 | cargo_toml | 1.0.1 | Apache-2.0 OR MIT | [files](dependency-licenses/cargo_toml-1.0.1/) |
-| cargo-platform | 0.3.5 | MIT OR Apache-2.0 | [files](dependency-licenses/cargo-platform-0.3.5/) |
 | cbc | 0.1.2 | MIT OR Apache-2.0 | [files](dependency-licenses/cbc-0.1.2/) |
 | cc | 1.6.0 | MIT OR Apache-2.0 | [files](dependency-licenses/cc-1.6.0/) |
 | cesu8 | 1.1.0 | Apache-2.0/MIT | [files](dependency-licenses/cesu8-1.1.0/) |
 | cfb | 0.14.0 | MIT | [files](dependency-licenses/cfb-0.14.0/) |
-| cfg_aliases | 0.2.2 | MIT | [files](dependency-licenses/cfg_aliases-0.2.2/) |
 | cfg-expr | 0.20.11 | MIT OR Apache-2.0 | [files](dependency-licenses/cfg-expr-0.20.11/) |
 | cfg-if | 1.0.5 | MIT OR Apache-2.0 | [files](dependency-licenses/cfg-if-1.0.5/) |
+| cfg_aliases | 0.2.2 | MIT | [files](dependency-licenses/cfg_aliases-0.2.2/) |
 | chacha20 | 0.10.2 | MIT OR Apache-2.0 | [files](dependency-licenses/chacha20-0.10.2/) |
 | cipher | 0.4.4 | MIT OR Apache-2.0 | [files](dependency-licenses/cipher-0.4.4/) |
 | combine | 4.6.8 | MIT | [files](dependency-licenses/combine-4.6.8/) |
@@ -104,8 +117,8 @@ Project source uses the repository GNU GPLv3 license (`GPL-3.0-only`).
 | dtoa-short | 0.3.5 | MPL-2.0 | [files](dependency-licenses/dtoa-short-0.3.5/) |
 | dunce | 1.0.5 | CC0-1.0 OR MIT-0 OR Apache-2.0 | [files](dependency-licenses/dunce-1.0.5/) |
 | dyn-clone | 1.0.20 | MIT OR Apache-2.0 | [files](dependency-licenses/dyn-clone-1.0.20/) |
-| embed_plist | 1.2.2 | MIT OR Apache-2.0 | [files](dependency-licenses/embed_plist-1.2.2/) |
 | embed-resource | 3.0.12 | MIT | [files](dependency-licenses/embed-resource-3.0.12/) |
+| embed_plist | 1.2.2 | MIT OR Apache-2.0 | [files](dependency-licenses/embed_plist-1.2.2/) |
 | endi | 1.1.1 | MIT | [files](dependency-licenses/endi-1.1.1/) |
 | enumflags2 | 0.7.12 | MIT OR Apache-2.0 | [files](dependency-licenses/enumflags2-0.7.12/) |
 | enumflags2_derive | 0.7.12 | MIT OR Apache-2.0 | [files](dependency-licenses/enumflags2_derive-0.7.12/) |
@@ -219,8 +232,6 @@ Project source uses the repository GNU GPLv3 license (`GPL-3.0-only`).
 | new_debug_unreachable | 1.0.6 | MIT | [files](dependency-licenses/new_debug_unreachable-1.0.6/) |
 | nix | 0.29.0 | MIT | [files](dependency-licenses/nix-0.29.0/) |
 | num | 0.4.3 | MIT OR Apache-2.0 | [files](dependency-licenses/num-0.4.3/) |
-| num_enum | 0.7.7 | BSD-3-Clause OR MIT OR Apache-2.0 | [files](dependency-licenses/num_enum-0.7.7/) |
-| num_enum_derive | 0.7.7 | BSD-3-Clause OR MIT OR Apache-2.0 | [files](dependency-licenses/num_enum_derive-0.7.7/) |
 | num-bigint | 0.4.8 | MIT OR Apache-2.0 | [files](dependency-licenses/num-bigint-0.4.8/) |
 | num-complex | 0.4.6 | MIT OR Apache-2.0 | [files](dependency-licenses/num-complex-0.4.6/) |
 | num-conv | 0.2.2 | MIT OR Apache-2.0 | [files](dependency-licenses/num-conv-0.2.2/) |
@@ -228,6 +239,8 @@ Project source uses the repository GNU GPLv3 license (`GPL-3.0-only`).
 | num-iter | 0.1.46 | MIT OR Apache-2.0 | [files](dependency-licenses/num-iter-0.1.46/) |
 | num-rational | 0.4.2 | MIT OR Apache-2.0 | [files](dependency-licenses/num-rational-0.4.2/) |
 | num-traits | 0.2.19 | MIT OR Apache-2.0 | [files](dependency-licenses/num-traits-0.2.19/) |
+| num_enum | 0.7.7 | BSD-3-Clause OR MIT OR Apache-2.0 | [files](dependency-licenses/num_enum-0.7.7/) |
+| num_enum_derive | 0.7.7 | BSD-3-Clause OR MIT OR Apache-2.0 | [files](dependency-licenses/num_enum_derive-0.7.7/) |
 | objc2 | 0.6.5 | MIT | [files](dependency-licenses/objc2-0.6.5/) |
 | objc2-app-kit | 0.3.2 | Zlib OR Apache-2.0 OR MIT | [files](dependency-licenses/objc2-app-kit-0.3.2/) |
 | objc2-cloud-kit | 0.3.2 | Zlib OR Apache-2.0 OR MIT | none published in the archive |
@@ -298,8 +311,8 @@ Project source uses the repository GNU GPLv3 license (`GPL-3.0-only`).
 | reqwest | 0.12.28 | MIT OR Apache-2.0 | [files](dependency-licenses/reqwest-0.12.28/) |
 | reqwest | 0.13.6 | MIT OR Apache-2.0 | [files](dependency-licenses/reqwest-0.13.6/) |
 | ring | 0.17.14 | Apache-2.0 AND ISC | [files](dependency-licenses/ring-0.17.14/) |
-| rustc_version | 0.4.1 | MIT OR Apache-2.0 | [files](dependency-licenses/rustc_version-0.4.1/) |
 | rustc-hash | 2.1.3 | Apache-2.0 OR MIT | [files](dependency-licenses/rustc-hash-2.1.3/) |
+| rustc_version | 0.4.1 | MIT OR Apache-2.0 | [files](dependency-licenses/rustc_version-0.4.1/) |
 | rustix | 1.1.5 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | [files](dependency-licenses/rustix-1.1.5/) |
 | rustls | 0.23.46 | Apache-2.0 OR ISC OR MIT | [files](dependency-licenses/rustls-0.23.46/) |
 | rustls-pki-types | 1.15.1 | MIT OR Apache-2.0 | [files](dependency-licenses/rustls-pki-types-1.15.1/) |
@@ -317,6 +330,7 @@ Project source uses the repository GNU GPLv3 license (`GPL-3.0-only`).
 | selectors | 0.41.0 | MPL-2.0 | none published in the archive |
 | semver | 1.0.28 | MIT OR Apache-2.0 | [files](dependency-licenses/semver-1.0.28/) |
 | serde | 1.0.230 | MIT OR Apache-2.0 | [files](dependency-licenses/serde-1.0.230/) |
+| serde-untagged | 0.1.9 | MIT OR Apache-2.0 | [files](dependency-licenses/serde-untagged-0.1.9/) |
 | serde_core | 1.0.230 | MIT OR Apache-2.0 | [files](dependency-licenses/serde_core-1.0.230/) |
 | serde_derive | 1.0.230 | MIT OR Apache-2.0 | [files](dependency-licenses/serde_derive-1.0.230/) |
 | serde_derive_internals | 0.29.1 | MIT OR Apache-2.0 | [files](dependency-licenses/serde_derive_internals-0.29.1/) |
@@ -326,7 +340,6 @@ Project source uses the repository GNU GPLv3 license (`GPL-3.0-only`).
 | serde_urlencoded | 0.7.1 | MIT/Apache-2.0 | [files](dependency-licenses/serde_urlencoded-0.7.1/) |
 | serde_with | 3.25.0 | MIT OR Apache-2.0 | [files](dependency-licenses/serde_with-3.25.0/) |
 | serde_with_macros | 3.25.0 | MIT OR Apache-2.0 | [files](dependency-licenses/serde_with_macros-3.25.0/) |
-| serde-untagged | 0.1.9 | MIT OR Apache-2.0 | [files](dependency-licenses/serde-untagged-0.1.9/) |
 | serialize-to-javascript | 0.1.2 | MIT OR Apache-2.0 | [files](dependency-licenses/serialize-to-javascript-0.1.2/) |
 | serialize-to-javascript-impl | 0.1.2 | MIT OR Apache-2.0 | [files](dependency-licenses/serialize-to-javascript-impl-0.1.2/) |
 | servo_arc | 0.5.0 | MIT OR Apache-2.0 | [files](dependency-licenses/servo_arc-0.5.0/) |
@@ -411,8 +424,8 @@ Project source uses the repository GNU GPLv3 license (`GPL-3.0-only`).
 | utf8_iter | 1.0.4 | Apache-2.0 OR MIT | [files](dependency-licenses/utf8_iter-1.0.4/) |
 | uuid | 1.30.1 | Apache-2.0 OR MIT | [files](dependency-licenses/uuid-1.30.1/) |
 | vcpkg | 0.2.15 | MIT/Apache-2.0 | [files](dependency-licenses/vcpkg-0.2.15/) |
-| version_check | 0.9.5 | MIT/Apache-2.0 | [files](dependency-licenses/version_check-0.9.5/) |
 | version-compare | 0.2.2 | MIT | [files](dependency-licenses/version-compare-0.2.2/) |
+| version_check | 0.9.5 | MIT/Apache-2.0 | [files](dependency-licenses/version_check-0.9.5/) |
 | vswhom | 0.1.0 | MIT | [files](dependency-licenses/vswhom-0.1.0/) |
 | vswhom-sys | 0.1.3 | MIT | [files](dependency-licenses/vswhom-sys-0.1.3/) |
 | walkdir | 2.5.0 | Unlicense/MIT | [files](dependency-licenses/walkdir-2.5.0/) |
@@ -425,9 +438,9 @@ Project source uses the repository GNU GPLv3 license (`GPL-3.0-only`).
 | wasm-bindgen-macro-support | 0.2.129 | MIT OR Apache-2.0 | [files](dependency-licenses/wasm-bindgen-macro-support-0.2.129/) |
 | wasm-bindgen-shared | 0.2.129 | MIT OR Apache-2.0 | [files](dependency-licenses/wasm-bindgen-shared-0.2.129/) |
 | wasm-streams | 0.5.0 | MIT OR Apache-2.0 | [files](dependency-licenses/wasm-streams-0.5.0/) |
-| web_atoms | 0.3.0 | MIT OR Apache-2.0 | [files](dependency-licenses/web_atoms-0.3.0/) |
 | web-sys | 0.3.106 | MIT OR Apache-2.0 | [files](dependency-licenses/web-sys-0.3.106/) |
 | web-time | 1.1.0 | MIT OR Apache-2.0 | [files](dependency-licenses/web-time-1.1.0/) |
+| web_atoms | 0.3.0 | MIT OR Apache-2.0 | [files](dependency-licenses/web_atoms-0.3.0/) |
 | webkit2gtk | 3.1.0 | MIT | [files](dependency-licenses/webkit2gtk-3.1.0/) |
 | webkit2gtk-sys | 3.1.0 | MIT | [files](dependency-licenses/webkit2gtk-sys-3.1.0/) |
 | webpki-roots | 0.26.11 | CDLA-Permissive-2.0 | [files](dependency-licenses/webpki-roots-0.26.11/) |
@@ -441,6 +454,26 @@ Project source uses the repository GNU GPLv3 license (`GPL-3.0-only`).
 | winapi-x86_64-pc-windows-gnu | 0.4.0 | MIT/Apache-2.0 | [files](dependency-licenses/winapi-x86_64-pc-windows-gnu-0.4.0/) |
 | window-vibrancy | 0.8.1 | Apache-2.0 OR MIT | [files](dependency-licenses/window-vibrancy-0.8.1/) |
 | windows | 0.62.2 | MIT OR Apache-2.0 | [files](dependency-licenses/windows-0.62.2/) |
+| windows-collections | 0.3.2 | MIT OR Apache-2.0 | [files](dependency-licenses/windows-collections-0.3.2/) |
+| windows-core | 0.62.2 | MIT OR Apache-2.0 | [files](dependency-licenses/windows-core-0.62.2/) |
+| windows-future | 0.3.2 | MIT OR Apache-2.0 | [files](dependency-licenses/windows-future-0.3.2/) |
+| windows-implement | 0.60.2 | MIT OR Apache-2.0 | [files](dependency-licenses/windows-implement-0.60.2/) |
+| windows-interface | 0.59.3 | MIT OR Apache-2.0 | [files](dependency-licenses/windows-interface-0.59.3/) |
+| windows-link | 0.101.0 | MIT OR Apache-2.0 | [files](dependency-licenses/windows-link-0.101.0/) |
+| windows-link | 0.2.1 | MIT OR Apache-2.0 | [files](dependency-licenses/windows-link-0.2.1/) |
+| windows-numerics | 0.3.1 | MIT OR Apache-2.0 | [files](dependency-licenses/windows-numerics-0.3.1/) |
+| windows-result | 0.4.1 | MIT OR Apache-2.0 | [files](dependency-licenses/windows-result-0.4.1/) |
+| windows-strings | 0.5.1 | MIT OR Apache-2.0 | [files](dependency-licenses/windows-strings-0.5.1/) |
+| windows-sys | 0.45.0 | MIT OR Apache-2.0 | [files](dependency-licenses/windows-sys-0.45.0/) |
+| windows-sys | 0.52.0 | MIT OR Apache-2.0 | [files](dependency-licenses/windows-sys-0.52.0/) |
+| windows-sys | 0.59.0 | MIT OR Apache-2.0 | [files](dependency-licenses/windows-sys-0.59.0/) |
+| windows-sys | 0.60.2 | MIT OR Apache-2.0 | [files](dependency-licenses/windows-sys-0.60.2/) |
+| windows-sys | 0.61.2 | MIT OR Apache-2.0 | [files](dependency-licenses/windows-sys-0.61.2/) |
+| windows-targets | 0.42.2 | MIT OR Apache-2.0 | [files](dependency-licenses/windows-targets-0.42.2/) |
+| windows-targets | 0.52.6 | MIT OR Apache-2.0 | [files](dependency-licenses/windows-targets-0.52.6/) |
+| windows-targets | 0.53.5 | MIT OR Apache-2.0 | [files](dependency-licenses/windows-targets-0.53.5/) |
+| windows-threading | 0.2.1 | MIT OR Apache-2.0 | [files](dependency-licenses/windows-threading-0.2.1/) |
+| windows-version | 0.1.7 | MIT OR Apache-2.0 | [files](dependency-licenses/windows-version-0.1.7/) |
 | windows_aarch64_gnullvm | 0.42.2 | MIT OR Apache-2.0 | [files](dependency-licenses/windows_aarch64_gnullvm-0.42.2/) |
 | windows_aarch64_gnullvm | 0.52.6 | MIT OR Apache-2.0 | [files](dependency-licenses/windows_aarch64_gnullvm-0.52.6/) |
 | windows_aarch64_gnullvm | 0.53.1 | MIT OR Apache-2.0 | [files](dependency-licenses/windows_aarch64_gnullvm-0.53.1/) |
@@ -464,26 +497,6 @@ Project source uses the repository GNU GPLv3 license (`GPL-3.0-only`).
 | windows_x86_64_msvc | 0.42.2 | MIT OR Apache-2.0 | [files](dependency-licenses/windows_x86_64_msvc-0.42.2/) |
 | windows_x86_64_msvc | 0.52.6 | MIT OR Apache-2.0 | [files](dependency-licenses/windows_x86_64_msvc-0.52.6/) |
 | windows_x86_64_msvc | 0.53.1 | MIT OR Apache-2.0 | [files](dependency-licenses/windows_x86_64_msvc-0.53.1/) |
-| windows-collections | 0.3.2 | MIT OR Apache-2.0 | [files](dependency-licenses/windows-collections-0.3.2/) |
-| windows-core | 0.62.2 | MIT OR Apache-2.0 | [files](dependency-licenses/windows-core-0.62.2/) |
-| windows-future | 0.3.2 | MIT OR Apache-2.0 | [files](dependency-licenses/windows-future-0.3.2/) |
-| windows-implement | 0.60.2 | MIT OR Apache-2.0 | [files](dependency-licenses/windows-implement-0.60.2/) |
-| windows-interface | 0.59.3 | MIT OR Apache-2.0 | [files](dependency-licenses/windows-interface-0.59.3/) |
-| windows-link | 0.101.0 | MIT OR Apache-2.0 | [files](dependency-licenses/windows-link-0.101.0/) |
-| windows-link | 0.2.1 | MIT OR Apache-2.0 | [files](dependency-licenses/windows-link-0.2.1/) |
-| windows-numerics | 0.3.1 | MIT OR Apache-2.0 | [files](dependency-licenses/windows-numerics-0.3.1/) |
-| windows-result | 0.4.1 | MIT OR Apache-2.0 | [files](dependency-licenses/windows-result-0.4.1/) |
-| windows-strings | 0.5.1 | MIT OR Apache-2.0 | [files](dependency-licenses/windows-strings-0.5.1/) |
-| windows-sys | 0.45.0 | MIT OR Apache-2.0 | [files](dependency-licenses/windows-sys-0.45.0/) |
-| windows-sys | 0.52.0 | MIT OR Apache-2.0 | [files](dependency-licenses/windows-sys-0.52.0/) |
-| windows-sys | 0.59.0 | MIT OR Apache-2.0 | [files](dependency-licenses/windows-sys-0.59.0/) |
-| windows-sys | 0.60.2 | MIT OR Apache-2.0 | [files](dependency-licenses/windows-sys-0.60.2/) |
-| windows-sys | 0.61.2 | MIT OR Apache-2.0 | [files](dependency-licenses/windows-sys-0.61.2/) |
-| windows-targets | 0.42.2 | MIT OR Apache-2.0 | [files](dependency-licenses/windows-targets-0.42.2/) |
-| windows-targets | 0.52.6 | MIT OR Apache-2.0 | [files](dependency-licenses/windows-targets-0.52.6/) |
-| windows-targets | 0.53.5 | MIT OR Apache-2.0 | [files](dependency-licenses/windows-targets-0.53.5/) |
-| windows-threading | 0.2.1 | MIT OR Apache-2.0 | [files](dependency-licenses/windows-threading-0.2.1/) |
-| windows-version | 0.1.7 | MIT OR Apache-2.0 | [files](dependency-licenses/windows-version-0.1.7/) |
 | winnow | 1.0.4 | MIT | [files](dependency-licenses/winnow-1.0.4/) |
 | winreg | 0.56.0 | MIT | [files](dependency-licenses/winreg-0.56.0/) |
 | wit-bindgen | 0.57.1 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | [files](dependency-licenses/wit-bindgen-0.57.1/) |
@@ -509,3 +522,20 @@ Project source uses the repository GNU GPLv3 license (`GPL-3.0-only`).
 | zvariant | 4.2.0 | MIT | [files](dependency-licenses/zvariant-4.2.0/) |
 | zvariant_derive | 4.2.0 | MIT | [files](dependency-licenses/zvariant_derive-4.2.0/) |
 | zvariant_utils | 2.1.0 | MIT | [files](dependency-licenses/zvariant_utils-2.1.0/) |
+
+## Build tool (npm packages)
+
+| Component | Version | Declared license | Included notices |
+| --- | --- | --- | --- |
+| npm: @tauri-apps/cli | 2.13.1 | Apache-2.0 OR MIT | [files](dependency-licenses/npm-tauri-apps-cli-2.13.1/) |
+| npm: @tauri-apps/cli-darwin-arm64 | 2.13.1 | Apache-2.0 OR MIT | platform binary of npm: @tauri-apps/cli; that package's [files](dependency-licenses/npm-tauri-apps-cli-2.13.1/) are retained once |
+| npm: @tauri-apps/cli-darwin-x64 | 2.13.1 | Apache-2.0 OR MIT | platform binary of npm: @tauri-apps/cli; that package's [files](dependency-licenses/npm-tauri-apps-cli-2.13.1/) are retained once |
+| npm: @tauri-apps/cli-linux-arm-gnueabihf | 2.13.1 | Apache-2.0 OR MIT | platform binary of npm: @tauri-apps/cli; that package's [files](dependency-licenses/npm-tauri-apps-cli-2.13.1/) are retained once |
+| npm: @tauri-apps/cli-linux-arm64-gnu | 2.13.1 | Apache-2.0 OR MIT | platform binary of npm: @tauri-apps/cli; that package's [files](dependency-licenses/npm-tauri-apps-cli-2.13.1/) are retained once |
+| npm: @tauri-apps/cli-linux-arm64-musl | 2.13.1 | Apache-2.0 OR MIT | platform binary of npm: @tauri-apps/cli; that package's [files](dependency-licenses/npm-tauri-apps-cli-2.13.1/) are retained once |
+| npm: @tauri-apps/cli-linux-riscv64-gnu | 2.13.1 | Apache-2.0 OR MIT | platform binary of npm: @tauri-apps/cli; that package's [files](dependency-licenses/npm-tauri-apps-cli-2.13.1/) are retained once |
+| npm: @tauri-apps/cli-linux-x64-gnu | 2.13.1 | Apache-2.0 OR MIT | platform binary of npm: @tauri-apps/cli; that package's [files](dependency-licenses/npm-tauri-apps-cli-2.13.1/) are retained once |
+| npm: @tauri-apps/cli-linux-x64-musl | 2.13.1 | Apache-2.0 OR MIT | platform binary of npm: @tauri-apps/cli; that package's [files](dependency-licenses/npm-tauri-apps-cli-2.13.1/) are retained once |
+| npm: @tauri-apps/cli-win32-arm64-msvc | 2.13.1 | Apache-2.0 OR MIT | platform binary of npm: @tauri-apps/cli; that package's [files](dependency-licenses/npm-tauri-apps-cli-2.13.1/) are retained once |
+| npm: @tauri-apps/cli-win32-ia32-msvc | 2.13.1 | Apache-2.0 OR MIT | platform binary of npm: @tauri-apps/cli; that package's [files](dependency-licenses/npm-tauri-apps-cli-2.13.1/) are retained once |
+| npm: @tauri-apps/cli-win32-x64-msvc | 2.13.1 | Apache-2.0 OR MIT | platform binary of npm: @tauri-apps/cli; that package's [files](dependency-licenses/npm-tauri-apps-cli-2.13.1/) are retained once |
