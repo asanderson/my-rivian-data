@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { acceptedRevisions, centreOf, containsText, findApk, focusedWindow, hasText, homeActivity, packageFacts, parseBadging, parseScreen, readsAcross, relevantLog,
+import { acceptedRevisions, centreOf, containsText, describePlace, findApk, focusedWindow, hasText, homeActivity, packageFacts, parseBadging, parseScreen, placeOf, readsAcross, relevantLog,
   sampleShown, sampleText, SIGN_IN, smokeOptions, visibleText, webViewProvider } from '../lib/android-smoke.mjs';
 import { root } from '../lib/process.mjs';
 
@@ -70,6 +70,33 @@ test('a label is tapped only where it can be reached', () => {
   // Android can report a dialog button in capitals.
   assert.equal(find('Restart', {}, node({ text: 'RESTART' })), undefined);
   assert.deepEqual(find('Restart', { ignoreCase: true }, node({ text: 'RESTART' })), { x: 540, y: 1200 });
+});
+
+test('a control cut off at the edge of the page is not taken for a visible one', () => {
+  // Bounds from the third CI round: a press on this strip of Close app did nothing.
+  const web = bounds => node({ class: 'android.webkit.WebView', bounds });
+  const page = (...rows) => parseScreen(screen(web('[0,128][1080,2337]'), web('[0,128][1080,2339]'), ...rows));
+  const nodes = page(
+    node({ text: 'Overview', class: 'android.widget.Button', bounds: '[0,0][0,0]' }),
+    node({ text: 'Your workspace', bounds: '[42,128][267,16]' }),
+    node({ text: 'End session', class: 'android.widget.Button', clickable: 'true', bounds: '[42,128][304,156]' }),
+    node({ text: 'Close app', class: 'android.widget.Button', clickable: 'true', bounds: '[861,128][1042,156]' }),
+    node({ text: 'Sign in', class: 'android.widget.Button', clickable: 'true', bounds: '[107,1731][973,1850]' }),
+    node({ text: 'Your password is sent', bounds: '[107,1899][973,2339]' }),
+  );
+  const close = placeOf(nodes, 'Close app');
+  assert.deepEqual([close.centre, close.hidden], [{ x: 952, y: 142 }, 'up']);
+  assert.equal(describePlace(close), 'bounds [861,128][1042,156], visible area [0,128][1080,2337]');
+  assert.equal(placeOf(nodes, 'End session').hidden, 'up');
+  assert.equal(placeOf(nodes, 'Your password is sent').hidden, 'down');
+  const signIn = placeOf(nodes, 'Sign in');
+  assert.deepEqual([signIn.centre, signIn.hidden], [{ x: 540, y: 1791 }, undefined]);
+  for (const label of ['Overview', 'Your workspace']) assert.equal(placeOf(nodes, label), undefined, label);
+  // The margin, at both edges.
+  const hidden = bounds => placeOf(page(node({ text: 'x', bounds })), 'x').hidden;
+  assert.deepEqual(['[0,143][99,300]', '[0,144][99,300]', '[0,2200][99,2321]', '[0,2200][99,2322]'].map(hidden), ['up', undefined, undefined, 'down']);
+  // A dialog of its own is not a page: nothing in it scrolls.
+  assert.equal(placeOf(parseScreen(screen(node({ text: 'Cancel', bounds: '[600,2300][800,2400]' }))), 'Cancel').hidden, undefined);
 });
 
 test('the failure log lists each visible text once, cut and limited', () => {

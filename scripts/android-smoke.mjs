@@ -2,7 +2,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, statfsSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { acceptedRevisions, centreOf, containsText, findApk, focusedWindow, hasText, homeActivity, MINIMUM_WEBVIEW, packageFacts, parseBadging, parseScreen, readsAcross, relevantLog,
+import { acceptedRevisions, centreOf, containsText, describePlace, findApk, focusedWindow, hasText, homeActivity, MINIMUM_WEBVIEW, packageFacts, parseBadging, parseScreen, placeOf, readsAcross, relevantLog,
   SAMPLE_VEHICLE, sampleShown, sampleText, SIGN_IN, smokeOptions, visibleText, webViewProvider } from './lib/android-smoke.mjs';
 import { main, root, run } from './lib/process.mjs';
 
@@ -92,8 +92,9 @@ function screen() {
   return parseScreen(xml);
 }
 
-function tapAt({ x, y }, what) {
-  console.log(`  tap "${what}" at ${x},${y}`);
+function press(place, what) {
+  const { x, y } = place.centre;
+  console.log(`  tap "${what}" at ${x},${y}; ${describePlace(place)}`);
   shell(`input tap ${x} ${y}`);
 }
 
@@ -104,8 +105,8 @@ function appScreen() {
   if (own.length) return own;
   // A slow emulator can report that one of its own processes is not responding.
   const notice = visibleText(nodes).find(text => /isn.t responding/.test(text));
-  const wait = centreOf(nodes, 'Wait');
-  if (notice && !notice.includes('My Rivian Data') && wait) { console.log(`  system notice: ${notice}`); tapAt(wait, 'Wait'); }
+  const wait = placeOf(nodes, 'Wait');
+  if (notice && !notice.includes('My Rivian Data') && wait) { console.log(`  system notice: ${notice}`); press(wait, 'Wait'); }
   throw new Error(`The app is not in front. On screen: ${visibleText(nodes, 5).join(' | ') || '(no text)'}`);
 }
 
@@ -139,13 +140,40 @@ function look(description, accept, { seconds = 180, toward, refuse = [] } = {}) 
   }, seconds);
 }
 
-async function tap(label, { toward, ignoreCase } = {}) {
-  tapAt(await look(`"${label}" where it can be tapped`, nodes => centreOf(nodes, label, { ignoreCase }), { toward }), label);
+/**
+ * Find a control and scroll until it is clear of the edges of the visible area. At the
+ * end of the page it can stay at the edge: when two drags in a row move nothing, there
+ * is no more page beyond it, so nothing of it is hidden.
+ */
+async function bringIntoView(label, { toward, ignoreCase } = {}) {
+  const find = way => look(`"${label}" in view`, nodes => {
+    const place = placeOf(nodes, label, { ignoreCase });
+    return place && { place, nodes };
+  }, { toward: way });
+  let { place, nodes } = await find(toward);
+  for (let drags = 0, still = 0; place.hidden; drags += 1) {
+    if (still === 2) {
+      console.log(`  "${label}" is at the end of the page; ${describePlace(place)}`);
+      break;
+    }
+    if (drags === 8) throw new Error(`Cannot bring "${label}" fully into view: ${describePlace(place)}`);
+    const before = JSON.stringify(nodes);
+    const way = place.hidden;
+    scroll(nodes, way);
+    ({ place, nodes } = await find(way));
+    still = JSON.stringify(nodes) === before ? still + 1 : 0;
+  }
+  return place;
+}
+
+/** One press, never repeated: a press that does nothing has to fail its step. */
+async function tap(label, options) {
+  press(await bringIntoView(label, options), label);
 }
 
 /** All content of the page, from the session controls at its top to the About panel at its end. */
 async function wholePage() {
-  await look('the top of the page', nodes => centreOf(nodes, 'Close app'), { toward: 'up' });
+  await bringIntoView('Close app', { toward: 'up' });
   const all = [];
   for (let view = 0; view < 30; view += 1) {
     const nodes = await look('a view of the page', own => own);

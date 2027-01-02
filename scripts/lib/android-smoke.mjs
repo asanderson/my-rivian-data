@@ -66,22 +66,47 @@ export function sampleText(nodes) {
   return ['Offline demo', SAMPLE_NOTICE, SAMPLE_VEHICLE].find(text => containsText(nodes, text));
 }
 
+/** A control this close to the edge of the page's visible area, in pixels, may be cut off there. */
+const EDGE = 16;
+
+/** Where a page shows: the web views' common area, clear of the system bars; otherwise the window. */
+function visibleArea(nodes) {
+  const web = nodes.filter(node => node.class === 'android.webkit.WebView' && node.bounds).map(node => node.bounds);
+  const areas = web.length ? web : [nodes[0]?.bounds].filter(Boolean);
+  return areas.length ? { left: Math.max(...areas.map(area => area.left)), top: Math.max(...areas.map(area => area.top)),
+    right: Math.min(...areas.map(area => area.right)), bottom: Math.min(...areas.map(area => area.bottom)), page: web.length > 0 } : undefined;
+}
+
 /**
- * The centre of the first node labelled exactly `label` that a tap can reach.
- * A WebView can list content that is scrolled out of view, with bounds outside
- * the window or flattened at its edge; those nodes are passed over.
+ * The first node labelled exactly `label` that is at least partly in view: its
+ * bounds, its centre and the visible area. A WebView can list content that is scrolled
+ * out of view, without bounds of its own or flattened at the edge; those nodes are
+ * passed over. Content that is partly out of view has the bounds of the part that
+ * shows, so its full size is unknown. `hidden` then says where the rest may be: 'up'
+ * or 'down' the page. Native windows do not scroll, so nothing is hidden there.
  */
-export function centreOf(nodes, label, { ignoreCase = false } = {}) {
+export function placeOf(nodes, label, { ignoreCase = false } = {}) {
   const form = value => ignoreCase ? value.toLowerCase() : value;
   const value = form(wanted(label));
-  const frame = nodes[0]?.bounds;
-  for (const node of nodes) {
-    if (!frame || !node.bounds || !labels(node).some(text => form(text) === value)) continue;
-    const { left, top, right, bottom } = node.bounds;
-    const centre = { x: Math.round((left + right) / 2), y: Math.round((top + bottom) / 2) };
-    if (right - left >= 10 && bottom - top >= 10 && centre.x > frame.left && centre.x < frame.right && centre.y > frame.top && centre.y < frame.bottom) return centre;
+  const area = visibleArea(nodes);
+  for (const { bounds, ...node } of nodes) {
+    if (!area || !bounds || !labels(node).some(text => form(text) === value)) continue;
+    const centre = { x: Math.round((bounds.left + bounds.right) / 2), y: Math.round((bounds.top + bounds.bottom) / 2) };
+    if (bounds.right - bounds.left < 10 || bounds.bottom - bounds.top < 10 || centre.x <= area.left || centre.x >= area.right || centre.y <= area.top || centre.y >= area.bottom) continue;
+    const hidden = !area.page ? undefined : bounds.top < area.top + EDGE ? 'up' : bounds.bottom > area.bottom - EDGE ? 'down' : undefined;
+    return { bounds, centre, area, hidden };
   }
   return undefined;
+}
+
+export function centreOf(nodes, label, options) {
+  return placeOf(nodes, label, options)?.centre;
+}
+
+/** For the log: where a control was, and the visible area it was judged against. */
+export function describePlace({ bounds, area }) {
+  const corners = ({ left, top, right, bottom }) => `[${left},${top}][${right},${bottom}]`;
+  return `bounds ${corners(bounds)}, visible area ${corners(area)}`;
 }
 
 /** Each text and description once, for the log of a failed run. */
