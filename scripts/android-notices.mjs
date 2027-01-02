@@ -3,6 +3,7 @@ import path from 'node:path';
 import { main, root } from './lib/process.mjs';
 import { checkOrWrite, collect, collectNpm, registrySourceDirectories } from './lib/notices.mjs';
 import { ANDROID_HINTS as hints, noticesIndex } from './lib/android-notices.mjs';
+import { collectMaven, gradleModuleCache } from './lib/maven-notices.mjs';
 
 // node scripts/android-notices.mjs          regenerate the index and retain new notice files
 // node scripts/android-notices.mjs --check  fail when the checked-in index is out of date
@@ -21,8 +22,12 @@ main(() => {
     collectNpm({
       lockText: readFileSync(path.join(root, 'mobile/package-lock.json'), 'utf8'),
       modules: path.join(root, 'mobile/node_modules'), licenseRoot, write, hints,
+    }),
+    collectMaven({
+      lockText: readFileSync(path.join(root, 'mobile/gen/android/app/gradle.lockfile'), 'utf8'),
+      licenseRoot, write, read: write ? gradleModuleCache(hints) : undefined, hints,
     }));
   checkOrWrite({ target, index, check, hints });
-  console.log(check ? 'Android third-party notices match mobile/Cargo.lock and mobile/package-lock.json.'
+  console.log(check ? 'Android third-party notices match mobile/Cargo.lock, mobile/package-lock.json and the Gradle lock.'
     : `Wrote ${path.relative(root, target)}.`);
 });

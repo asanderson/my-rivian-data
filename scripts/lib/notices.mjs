@@ -16,7 +16,7 @@ const NPM_REGISTRY = 'https://registry.npmjs.org/';
 // is one that license texts are known to have: COPYING.LIB is the LGPL's.
 const NOTICE_FILE = /^(licen[cs]e|copying|copyright|notice|authors|unlicense|patents)|\.licen[cs]e$|^third[-_ ]?party([-_ ]?(notices?|licen[cs]es?))?(\.(txt|md|html))?$/i;
 const KNOWN_NOTICE = /^copying\.lib$/i;
-const SOURCE_FILE = /\.(rs|[cm]?[jt]sx?|c|h|cc|cpp|hpp|s|asm|py|go|java|kt|swift|m|sh|ps1|cmake|a|o|so|dll|dylib|lib|map|wasm|node)$/i;
+const SOURCE_FILE = /\.(rs|[cm]?[jt]sx?|c|h|cc|cpp|hpp|s|asm|py|go|java|kt|swift|m|sh|ps1|cmake|a|o|so|dll|dylib|lib|map|wasm|node|class|dex|jar)$/i;
 const DATA_FILE = /\.(json[5cl]?|ya?ml|toml|xml|csv|tsv|plist|ini|lock|snap|svg|png|jpe?g|gif|webp|avif|ico|icns|bmp)$/i;
 export const isNoticeFile = name => KNOWN_NOTICE.test(name)
   || (NOTICE_FILE.test(name) && !SOURCE_FILE.test(name) && !DATA_FILE.test(name));
@@ -28,7 +28,7 @@ const NO_NOTICES = 'NO-NOTICE-FILES.json';
  * Relative paths of the files under `directory` that `wanted` accepts by name. A
  * nested `node_modules` holds packages with entries of their own.
  */
-function filesUnder(directory, wanted = () => true, prefix = '') {
+export function filesUnder(directory, wanted = () => true, prefix = '') {
   return readdirSync(path.join(directory, prefix), { withFileTypes: true }).flatMap(entry => {
     const relative = path.join(prefix, entry.name);
     if (entry.isDirectory()) return entry.name === 'node_modules' ? [] : filesUnder(directory, wanted, relative);
@@ -50,7 +50,7 @@ function npmRetained(destination, integrity) {
 }
 
 /** By code units, so that every host and locale writes the same index. */
-const byText = (left, right) => (left < right ? -1 : left > right ? 1 : 0);
+export const byText = (left, right) => (left < right ? -1 : left > right ? 1 : 0);
 const byNameAndVersion = (left, right) => byText(left.name, right.name) || byText(left.version, right.version);
 
 export function lockedRegistryPackages(lockText) {

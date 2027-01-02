@@ -1,0 +1,14 @@
+{
+  "module": "androidx.print:print:1.0.0",
+  "licenses": [
+    {
+      "name": "The Apache Software License, Version 2.0",
+      "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+    }
+  ],
+  "declaredBy": "androidx.print:print:1.0.0",
+  "artifacts": [
+    "print-1.0.0.aar"
+  ],
+  "noticeFiles": []
+}

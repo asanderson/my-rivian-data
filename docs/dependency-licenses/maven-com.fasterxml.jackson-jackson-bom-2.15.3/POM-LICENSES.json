@@ -1,0 +1,12 @@
+{
+  "module": "com.fasterxml.jackson:jackson-bom:2.15.3",
+  "licenses": [
+    {
+      "name": "Apache License, Version 2.0",
+      "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+    }
+  ],
+  "declaredBy": "com.fasterxml.jackson:jackson-bom:2.15.3",
+  "artifacts": [],
+  "noticeFiles": []
+}

@@ -1,0 +1,16 @@
+{
+  "module": "androidx.annotation:annotation-jvm:1.9.1",
+  "licenses": [
+    {
+      "name": "The Apache Software License, Version 2.0",
+      "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+    }
+  ],
+  "declaredBy": "androidx.annotation:annotation-jvm:1.9.1",
+  "artifacts": [
+    "annotation-jvm-1.9.1.jar"
+  ],
+  "noticeFiles": [
+    "META-INF/androidx/annotation/annotation/LICENSE.txt"
+  ]
+}

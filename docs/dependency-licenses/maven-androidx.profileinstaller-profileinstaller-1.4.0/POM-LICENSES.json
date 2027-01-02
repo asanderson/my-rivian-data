@@ -1,0 +1,16 @@
+{
+  "module": "androidx.profileinstaller:profileinstaller:1.4.0",
+  "licenses": [
+    {
+      "name": "The Apache Software License, Version 2.0",
+      "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+    }
+  ],
+  "declaredBy": "androidx.profileinstaller:profileinstaller:1.4.0",
+  "artifacts": [
+    "profileinstaller-1.4.0.aar"
+  ],
+  "noticeFiles": [
+    "META-INF/androidx/profileinstaller/profileinstaller/LICENSE.txt"
+  ]
+}

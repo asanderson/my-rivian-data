@@ -1,0 +1,14 @@
+{
+  "module": "org.jetbrains.kotlin:kotlin-stdlib:2.2.10",
+  "licenses": [
+    {
+      "name": "The Apache License, Version 2.0",
+      "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+    }
+  ],
+  "declaredBy": "org.jetbrains.kotlin:kotlin-stdlib:2.2.10",
+  "artifacts": [
+    "kotlin-stdlib-2.2.10.jar"
+  ],
+  "noticeFiles": []
+}

@@ -1,0 +1,14 @@
+{
+  "module": "org.jetbrains:annotations:23.0.0",
+  "licenses": [
+    {
+      "name": "The Apache Software License, Version 2.0",
+      "url": "https://www.apache.org/licenses/LICENSE-2.0.txt"
+    }
+  ],
+  "declaredBy": "org.jetbrains:annotations:23.0.0",
+  "artifacts": [
+    "annotations-23.0.0.jar"
+  ],
+  "noticeFiles": []
+}

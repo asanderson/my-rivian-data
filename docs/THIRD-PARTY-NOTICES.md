@@ -7,7 +7,8 @@ are not linked into a desktop executable, every package in
 in `rust-toolchain.toml`. It does not cover the libraries of the operating
 system, or tools that are not locked in this repository, such as Node.js, the
 Rust compiler and NSIS, including what NSIS puts into a Windows installer.
-Packages that only the Android app locks are listed in
+Packages that only the Android app locks, and the libraries that Gradle puts
+into the APK, are listed in
 [the Android notices](ANDROID-THIRD-PARTY-NOTICES.md).
 
 `scripts/notices.mjs` writes this file, and `node scripts/notices.mjs --check`,
@@ -27,14 +28,13 @@ at any depth outside a nested `node_modules`, whose names begin with license,
 licence, copying, copyright, notice, authors, unlicense or patents or end in
 `.LICENSE`, and third-party notice files such as `ThirdPartyNotices.txt` and
 `THIRD-PARTY-LICENSE`. Nested files keep their paths, and a file named like
-program source is not taken for a notice. An npm package that needs notices of
-its own, has none retained and is not installed where the generator runs is
-downloaded from the address in `ui/package-lock.json` and checked against the
-lock's integrity digest before it is unpacked. A directory that already holds
-files is left as it is. Directories made before these rules may therefore hold
-less, for example only files from the top level, or no third-party notice or
-UNLICENSE file that the package publishes. A package marked as publishing none
-has no file that these rules take. The Rust library's
+program source, structured data or an image is not taken for a notice. An npm
+package that needs notices of its own, has none retained and is not installed
+where the generator runs is downloaded from the address in
+`ui/package-lock.json` and checked against the lock's integrity digest before
+it is unpacked. A directory that already holds files is left as it is, so one
+made before these rules can differ from what they would take. A package marked
+as publishing none has no file that these rules take. The Rust library's
 `COPYRIGHT-library.html` is a verbatim copy from the installed toolchain,
 retained in `dependency-licenses/rust-1.101.0/`.
 

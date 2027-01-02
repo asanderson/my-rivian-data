@@ -1,0 +1,14 @@
+{
+  "module": "androidx.constraintlayout:constraintlayout:2.0.1",
+  "licenses": [
+    {
+      "name": "The Apache Software License, Version 2.0",
+      "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+    }
+  ],
+  "declaredBy": "androidx.constraintlayout:constraintlayout:2.0.1",
+  "artifacts": [
+    "constraintlayout-2.0.1.aar"
+  ],
+  "noticeFiles": []
+}

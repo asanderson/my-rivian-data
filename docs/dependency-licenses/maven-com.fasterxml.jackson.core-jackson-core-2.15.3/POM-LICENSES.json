@@ -1,0 +1,20 @@
+{
+  "module": "com.fasterxml.jackson.core:jackson-core:2.15.3",
+  "licenses": [
+    {
+      "name": "The Apache Software License, Version 2.0",
+      "url": "https://www.apache.org/licenses/LICENSE-2.0.txt"
+    }
+  ],
+  "declaredBy": "com.fasterxml.jackson.core:jackson-core:2.15.3",
+  "artifacts": [
+    "jackson-core-2.15.3.jar"
+  ],
+  "noticeFiles": [
+    "META-INF/FastDoubleParser-LICENSE",
+    "META-INF/FastDoubleParser-NOTICE",
+    "META-INF/LICENSE",
+    "META-INF/NOTICE",
+    "META-INF/bigint-LICENSE"
+  ]
+}

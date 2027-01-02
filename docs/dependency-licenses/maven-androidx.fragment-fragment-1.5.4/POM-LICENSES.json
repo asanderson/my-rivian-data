@@ -1,0 +1,14 @@
+{
+  "module": "androidx.fragment:fragment:1.5.4",
+  "licenses": [
+    {
+      "name": "The Apache Software License, Version 2.0",
+      "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+    }
+  ],
+  "declaredBy": "androidx.fragment:fragment:1.5.4",
+  "artifacts": [
+    "fragment-1.5.4.aar"
+  ],
+  "noticeFiles": []
+}

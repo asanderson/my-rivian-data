@@ -1,0 +1,17 @@
+{
+  "module": "com.fasterxml.jackson.core:jackson-databind:2.15.3",
+  "licenses": [
+    {
+      "name": "The Apache Software License, Version 2.0",
+      "url": "https://www.apache.org/licenses/LICENSE-2.0.txt"
+    }
+  ],
+  "declaredBy": "com.fasterxml.jackson.core:jackson-databind:2.15.3",
+  "artifacts": [
+    "jackson-databind-2.15.3.jar"
+  ],
+  "noticeFiles": [
+    "META-INF/LICENSE",
+    "META-INF/NOTICE"
+  ]
+}

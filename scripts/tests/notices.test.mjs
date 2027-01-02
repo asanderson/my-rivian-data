@@ -11,6 +11,7 @@ import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import { ANDROID_HINTS, noticesIndex } from '../lib/android-notices.mjs';
 import { collectRustLibrary, desktopIndex } from '../lib/desktop-notices.mjs';
+import { lockedModules } from '../lib/maven-notices.mjs';
 import { root } from '../lib/process.mjs';
 import { pinnedToolchain } from '../lib/toolchain-pin.mjs';
 
@@ -25,7 +26,7 @@ test('notices list every locked registry package and never invent a license', ()
   assert.equal(declaredLicense('[package]\nname = "a"\nlicense = "MIT OR Apache-2.0"\n\n[dependencies.b]\nlicense = "wrong"\n'), 'MIT OR Apache-2.0');
   assert.equal(declaredLicense('[package]\nname = "a"\nlicense-file = "LICENSE"\n'), 'See license file');
   assert.equal(declaredLicense('[package]\nname = "a"\n'), 'Not declared');
-  const index = noticesIndex([{ name: 'aes', version: '0.8.4', license: 'MIT OR Apache-2.0', files: 2 }, { name: 'ndk', version: '0.9.0', license: 'MIT OR Apache-2.0', files: 0 }], []);
+  const index = noticesIndex([{ name: 'aes', version: '0.8.4', license: 'MIT OR Apache-2.0', files: 2 }, { name: 'ndk', version: '0.9.0', license: 'MIT OR Apache-2.0', files: 0 }], [], []);
   assert.match(index, /\| aes \| 0\.8\.4 \| MIT OR Apache-2\.0 \| \[files\]\(dependency-licenses\/aes-0\.8\.4\/\) \|/);
   assert.match(index, /\| ndk \| 0\.9\.0 \| MIT OR Apache-2\.0 \| none published in the archive \|/);
 });
@@ -111,7 +112,7 @@ test('npm notices retain the tool license once and never depend on the installed
     rmSync(modules, { recursive: true });
     assert.deepEqual(collectNpm({ ...options, write: false }), rows);
 
-    const index = noticesIndex([], rows);
+    const index = noticesIndex([], rows, []);
     assert.match(index, /\| npm: @example\/tool \| 1\.2\.3 \| MIT \| \[files\]\(dependency-licenses\/npm-example-tool-1\.2\.3\/\) \|/);
     assert.match(index, /\| npm: @example\/tool-win32 \| 1\.2\.3 \| MIT \| platform binary of npm: @example\/tool; that package's \[files\]\(dependency-licenses\/npm-example-tool-1\.2\.3\/\) are retained once \|/);
   } finally { rmSync(work, { recursive: true, force: true }); }
@@ -140,19 +141,22 @@ test('an installed npm package without a license file is reported, not listed', 
   } finally { rmSync(work, { recursive: true, force: true }); }
 });
 
-test('the checked-in index lists every package in both mobile locks and says what it leaves out', () => {
+test('the checked-in index lists every package in the mobile locks and says what it leaves out', () => {
   const index = readFileSync(path.join(root, 'docs/ANDROID-THIRD-PARTY-NOTICES.md'), 'utf8');
   const crates = lockedRegistryPackages(readFileSync(path.join(root, 'mobile/Cargo.lock'), 'utf8'));
   const tools = lockedNpmPackages(readFileSync(path.join(root, 'mobile/package-lock.json'), 'utf8'));
+  const libraries = lockedModules(readFileSync(path.join(root, 'mobile/gen/android/app/gradle.lockfile'), 'utf8'));
   assert.equal(tools.length, 12);
   for (const row of crates) assert.ok(index.includes(`\n| ${row.name} | ${row.version} | `), row.name);
   for (const row of tools) assert.ok(index.includes(`\n| npm: ${row.name} | ${row.version} | ${row.license} | `), row.name);
-  assert.equal(index.match(/^\| (?!Component|---)/gm).length, crates.length + tools.length);
+  assert.equal(index.match(/^\| (?!Component|---)/gm).length, crates.length + tools.length + libraries.length);
   const header = index.slice(0, index.indexOf('\n| ')).replace(/\s+/g, ' ');
   assert.match(header, /every registry package in `mobile\/Cargo\.lock`/);
   assert.match(header, /every package in `mobile\/package-lock\.json`/);
   assert.match(header, /not linked into an APK/);
-  assert.match(header, /does not cover the libraries that Gradle resolves/);
+  assert.match(header, /every library that Gradle resolves for the runtime classpath of the release build/);
+  assert.match(header, /Gradle, its plugins and the Android build tools are not put into the APK and are not listed/);
+  assert.doesNotMatch(header, /not listed here yet/);
   assert.match(header, /that index is generated and checked by `scripts\/notices\.mjs`/);
   assert.doesNotMatch(header, /broader than the code linked/);
 });
