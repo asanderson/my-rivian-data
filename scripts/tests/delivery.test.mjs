@@ -160,18 +160,19 @@ public class InstallerFixture {
 }`;
   const compile = path.join(temporary, 'compile.ps1');
   writeFileSync(compile, `Add-Type -TypeDefinition @'\n${source}\n'@ -OutputAssembly '${fixture.replaceAll("'", "''")}' -OutputType ConsoleApplication\n`);
-  const invoke = mode => spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-File', checker,
-    '-Installer', fixture, '-Version', 'lifecycle-fixture', '-Revision', `${process.pid}-${mode}`, '-TimeoutSeconds', '3'], {
-    encoding: 'utf8', timeout: 15000,
+  const invoke = (mode, seconds) => spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-File', checker,
+    '-Installer', fixture, '-Version', 'lifecycle-fixture', '-Revision', `${process.pid}-${mode}`, '-TimeoutSeconds', String(seconds)], {
+    encoding: 'utf8', timeout: (seconds + 12) * 1000,
     env: { ...process.env, RIVIAN_LIFECYCLE_FIXTURE: mode, RIVIAN_LIFECYCLE_MARKER: marker },
   });
   try {
     execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-File', compile], { timeout: 15000 });
-    const failure = invoke('fail');
+    // A fixture that exits at once still needs time to start on a busy runner; only the hang case measures the deadline.
+    const failure = invoke('fail', 60);
     assert.equal(failure.error, undefined);
     assert.notEqual(failure.status, 0);
     assert.match(failure.stderr, /Silent installation failed \(exit code 73;/u);
-    const timeout = invoke('hang');
+    const timeout = invoke('hang', 3);
     assert.equal(timeout.error, undefined, 'The checker must enforce its own deadline');
     assert.notEqual(timeout.status, 0);
     assert.match(timeout.stderr, /Silent installation timed out after 3 seconds/u);

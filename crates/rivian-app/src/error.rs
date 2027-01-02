@@ -160,7 +160,7 @@ mod tests {
     }
 
     #[test]
-    fn every_other_native_failure_keeps_its_code_under_its_own_status() {
+    fn one_failure_from_each_other_arm_has_that_arms_status() {
         for (code, status) in [
             ("account_auth_required", 401),
             ("rate_limited", 429),

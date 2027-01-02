@@ -220,7 +220,7 @@ fn the_window_may_show_only_the_bundled_interface() {
 fn the_source_builds_the_window_with_the_navigation_guard() {
     let source = include_str!("lib.rs");
     let (_, start) = source.split_once("pub fn install_and_open").unwrap();
-    let (body, _) = start.split_once("\n}\n").unwrap();
+    let (body, _) = start.split_once("\n}").unwrap();
     let code: String = body
         .lines()
         .filter(|line| !line.trim_start().starts_with("//"))
