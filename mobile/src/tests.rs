@@ -1,6 +1,7 @@
 use crate::lifecycle::{Lifecycle, Visibility, follow};
 use crate::{COMMANDS, Service, configure, install_and_open};
 use serde_json::{Value, json};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tauri::ipc::{CallbackFn, InvokeBody};
 use tauri::test::{INVOKE_KEY, MockRuntime, get_ipc_response, mock_builder};
@@ -42,6 +43,26 @@ fn starting_installs_the_service_and_then_creates_the_main_window() {
     install_and_open(app.handle(), Service::demo()).unwrap();
     assert!(app.try_state::<Service>().is_some());
     assert!(app.get_webview_window("main").is_some());
+}
+
+/// The page may invoke a command as soon as its window exists, so the probe
+/// records what is managed at that moment, not once the start has returned.
+#[test]
+fn the_service_is_managed_before_the_window_exists() {
+    let app = built();
+    let seen = Arc::new(Mutex::new(None));
+    let record = seen.clone();
+    app.handle()
+        .plugin(
+            tauri::plugin::Builder::<MockRuntime>::new("probe")
+                .on_webview_ready(move |webview| {
+                    *record.lock().unwrap() = Some(webview.try_state::<Service>().is_some());
+                })
+                .build(),
+        )
+        .unwrap();
+    install_and_open(app.handle(), Service::demo()).unwrap();
+    assert_eq!(*seen.lock().unwrap(), Some(true));
 }
 
 /// The origin Tauri serves the bundled interface from on this platform.
