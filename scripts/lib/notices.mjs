@@ -11,11 +11,15 @@ import path from 'node:path';
 const REGISTRY = 'registry+https://github.com/rust-lang/crates.io-index';
 const NPM_REGISTRY = 'https://registry.npmjs.org/';
 // A notice file by its name: license texts under the usual names or with a
-// `.LICENSE` suffix, and third-party notice files. Program source is not one,
-// whatever it is called.
+// `.LICENSE` suffix, and third-party notice files. Program source, structured
+// data and images are not, whatever they are called, except where the whole name
+// is one that license texts are known to have: COPYING.LIB is the LGPL's.
 const NOTICE_FILE = /^(licen[cs]e|copying|copyright|notice|authors|unlicense|patents)|\.licen[cs]e$|^third[-_ ]?party([-_ ]?(notices?|licen[cs]es?))?(\.(txt|md|html))?$/i;
+const KNOWN_NOTICE = /^copying\.lib$/i;
 const SOURCE_FILE = /\.(rs|[cm]?[jt]sx?|c|h|cc|cpp|hpp|s|asm|py|go|java|kt|swift|m|sh|ps1|cmake|a|o|so|dll|dylib|lib|map|wasm|node)$/i;
-export const isNoticeFile = name => NOTICE_FILE.test(name) && !SOURCE_FILE.test(name);
+const DATA_FILE = /\.(json[5cl]?|ya?ml|toml|xml|csv|tsv|plist|ini|lock|snap|svg|png|jpe?g|gif|webp|avif|ico|icns|bmp)$/i;
+export const isNoticeFile = name => KNOWN_NOTICE.test(name)
+  || (NOTICE_FILE.test(name) && !SOURCE_FILE.test(name) && !DATA_FILE.test(name));
 
 /** Records that an npm archive, named by its digest, holds no notice file. */
 const NO_NOTICES = 'NO-NOTICE-FILES.json';
@@ -33,6 +37,17 @@ function filesUnder(directory, wanted = () => true, prefix = '') {
 }
 
 const hasFiles = directory => existsSync(directory) && filesUnder(directory).length > 0;
+
+/**
+ * What is retained for an npm package: 'files', 'none' when it is recorded that
+ * the archive the lock names holds no notice file, or undefined when nothing is
+ * or the record is of another archive.
+ */
+function npmRetained(destination, integrity) {
+  const record = path.join(destination, NO_NOTICES);
+  if (!existsSync(record)) return hasFiles(destination) ? 'files' : undefined;
+  return JSON.parse(readFileSync(record, 'utf8')).integrity === integrity ? 'none' : undefined;
+}
 
 /** By code units, so that every host and locale writes the same index. */
 const byText = (left, right) => (left < right ? -1 : left > right ? 1 : 0);
@@ -131,8 +146,8 @@ const installed = (directory, version) => {
 
 /** The locked packages that need notices and are neither retained nor installed. */
 export function npmPackagesToDownload({ lockText, modules, licenseRoot }) {
-  return lockedNpmPackages(lockText).filter(({ name, version, binaryOf }) => !binaryOf
-    && !hasFiles(path.join(licenseRoot, npmDirectory(name, version))) && !installed(path.join(modules, name), version));
+  return lockedNpmPackages(lockText).filter(({ name, version, integrity, binaryOf }) => !binaryOf
+    && !npmRetained(path.join(licenseRoot, npmDirectory(name, version)), integrity) && !installed(path.join(modules, name), version));
 }
 
 /**
@@ -149,18 +164,19 @@ export function collectNpm({ lockText, modules, licenseRoot, write = true, archi
     const { name, version, license, integrity, binaryOf } = entry;
     const directory = npmDirectory(binaryOf ?? name, version);
     const destination = path.join(licenseRoot, directory);
-    const record = path.join(destination, NO_NOTICES);
     const row = { name, version, license, directory, binaryOf };
     if (binaryOf) return row;
-    if (allowNone && existsSync(record)) {
-      if (JSON.parse(readFileSync(record, 'utf8')).integrity === integrity) return { ...row, files: 0 };
-    } else if (hasFiles(destination)) return row;
+    const retained = npmRetained(destination, integrity);
+    if (retained === 'files') return row;
+    if (retained === 'none' && allowNone) return { ...row, files: 0 };
     if (!write) throw new Error(`Notice files for ${directory} are not checked in. Run: ${hints.generate}`);
     let source = path.join(modules, name);
     if (!installed(source, version)) {
       if (!archives) throw new Error(`npm package ${name} ${version} is not installed. Run: ${hints.install}`);
       source = archives(entry);
+      if (!source) throw new Error(`The archive of npm package ${name} ${version} was not downloaded.`);
     }
+    const record = path.join(destination, NO_NOTICES);
     rmSync(record, { force: true });
     if (retainNotices(source, destination, write, hints) > 0) return row;
     if (!allowNone) throw new Error(`npm package ${name} ${version} publishes no notice file. Decide how to list it.`);

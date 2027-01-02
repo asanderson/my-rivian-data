@@ -4,6 +4,7 @@ import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, 
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { createServer } from 'node:http';
 import { checkOrWrite, collect, collectNpm, declaredLicense, isNoticeFile, lockedNpmPackages, lockedRegistryPackages, npmPackagesToDownload, registrySourceDirectories, retainNotices } from '../lib/notices.mjs';
 import { unpackNpmArchive } from '../lib/npm-archive.mjs';
 import { createHash } from 'node:crypto';
@@ -188,11 +189,13 @@ test('a tool also owns the platform packages in the scope that carries its name'
 
 test('notice files are recognised by name, and source files are not', () => {
   for (const name of ['LICENSE', 'license.md', 'LICENCE-MIT', 'COPYING', 'Copyright.txt', 'NOTICE.txt', 'AUTHORS', 'PATENTS', 'UNLICENSE',
-    'ThirdPartyNotices.txt', 'THIRD-PARTY-LICENSE', 'THIRD_PARTY', 'THIRDPARTYNOTICES', 'third-party-licenses.md', 'expect.js.LICENSE', 'webp_codec.LICENSE']) {
+    'ThirdPartyNotices.txt', 'THIRD-PARTY-LICENSE', 'THIRD_PARTY', 'THIRDPARTYNOTICES', 'third-party-licenses.md', 'expect.js.LICENSE', 'webp_codec.LICENSE',
+    'COPYING.LIB', 'copying.lib', 'COPYING.LESSER', 'LICENSE.html', 'license.json.LICENSE']) {
     assert.ok(isNoticeFile(name), name);
   }
   for (const name of ['README.md', 'package.json', 'index.js', 'license.rs', 'licenses.ts', 'notice.c', 'authors.py', 'copyright.h',
-    'third_party.rs', 'third_party_test.sh', 'v3_usernotice.c', 'libwinapi_oemlicense.a', 'gen_MemoryAttribution.rs']) {
+    'third_party.rs', 'third_party_test.sh', 'v3_usernotice.c', 'libwinapi_oemlicense.a', 'gen_MemoryAttribution.rs', 'oemlicense.lib',
+    'notice.lib', 'license.json', 'license-checker.yml', 'licenses.yaml', 'notice-icon.svg', 'authors.json', 'copyright.PNG', 'licenses.toml', 'license.xml', 'authors.csv']) {
     assert.ok(!isNoticeFile(name), name);
   }
 });
@@ -278,6 +281,47 @@ test('a package that is not installed is read from the archive the lock names, a
   } finally { rmSync(work, { recursive: true, force: true }); }
 });
 
+test('the archive download refuses redirects and bounds the unpacked size', async () => {
+  const work = mkdtempSync(path.join(os.tmpdir(), 'my-rivian-data-notices-test-'));
+  const bytes = archive([['package/LICENSE', 'synthetic license\n'], ['package/padding', Buffer.alloc(1_048_576)]]);
+  const entry = { name: 'a', version: '1.0.0', resolved: 'https://registry.npmjs.org/a/-/a-1.0.0.tgz', integrity: integrityOf(bytes) };
+  const server = createServer((request, response) => (request.url === '/moved'
+    ? response.end(bytes) : response.writeHead(302, { location: '/moved' }).end()));
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const local = file => (_, options) => fetch(`http://127.0.0.1:${server.address().port}${file}`, options);
+    await unpackNpmArchive(entry, path.join(work, 'direct'), { fetch: local('/moved') });
+    await assert.rejects(unpackNpmArchive(entry, path.join(work, 'redirected'), { fetch: local('/a') }), /Cannot download a 1\.0\.0: .*redirect/);
+    assert.ok(!existsSync(path.join(work, 'redirected')));
+    // Far smaller than the download limit as an archive, far larger than it allows unpacked.
+    assert.ok(bytes.length < 8192);
+    await assert.rejects(unpackNpmArchive(entry, path.join(work, 'bomb'), { fetch: serving(bytes), maxBytes: 8192 }), /Cannot unpack a 1\.0\.0: .*larger than 32768 bytes/);
+    assert.ok(!existsSync(path.join(work, 'bomb')));
+  } finally {
+    server.close();
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
+test('a broken download or archive is reported with the package it belongs to', async () => {
+  const work = mkdtempSync(path.join(os.tmpdir(), 'my-rivian-data-notices-test-'));
+  try {
+    const unpack = (bytes, directory, fetch = serving(bytes)) => unpackNpmArchive({ name: '@b/a', version: '1.0.0',
+      resolved: 'https://registry.npmjs.org/a.tgz', integrity: integrityOf(bytes) }, path.join(work, directory), { fetch });
+    const bytes = archive([['package/LICENSE', 'synthetic\n']]);
+    const lost = async () => new Response(new ReadableStream({
+      start(controller) { controller.enqueue(bytes.subarray(0, 10)); },
+      pull(controller) { controller.error(new TypeError('terminated')); },
+    }));
+    await assert.rejects(unpack(bytes, 'lost', lost), /Cannot download @b\/a 1\.0\.0: terminated/);
+    await assert.rejects(unpack(Buffer.from('not gzip'), 'bad'), /Cannot unpack @b\/a 1\.0\.0: incorrect header check/);
+    await assert.rejects(unpack(gzipSync(Buffer.alloc(1024, 'z')), 'tar'), /Cannot unpack @b\/a 1\.0\.0: Unreadable tar entry/);
+    for (const [directory, names] of [['file-first', ['package/LICENSE', 'package/LICENSE/NOTICE']], ['directory-first', ['package/LICENSE/NOTICE', 'package/LICENSE']]]) {
+      await assert.rejects(unpack(archive(names.map(name => [name, 'synthetic\n'])), directory), /Cannot unpack @b\/a 1\.0\.0: /, directory);
+    }
+  } finally { rmSync(work, { recursive: true, force: true }); }
+});
+
 test('an absent package is retained from its archive, and one that publishes nothing is recorded as such', () => {
   withFixture((work, put) => {
     const licenseRoot = path.join(work, 'licenses'), modules = path.join(work, 'node_modules');
@@ -295,7 +339,16 @@ test('an absent package is retained from its archive, and one that publishes not
     assert.deepEqual(collectNpm({ ...options, write: false, archives: () => assert.fail('downloaded') }), rows);
     assert.deepEqual(npmPackagesToDownload({ lockText, modules, licenseRoot }), []);
     // The record speaks for one archive only.
-    assert.throws(() => collectNpm({ ...options, write: false, lockText: lockText.replace('sha512-two', 'sha512-new') }), /npm-bare-1\.0\.0 are not checked in/);
+    const changed = { ...options, lockText: lockText.replace('sha512-two', 'sha512-new') };
+    assert.throws(() => collectNpm({ ...changed, write: false }), /npm-bare-1\.0\.0 are not checked in/);
+    // Writing reads the new archive, which may hold a notice file by now.
+    assert.deepEqual(npmPackagesToDownload(changed).map(row => row.name), ['bare']);
+    assert.throws(() => collectNpm({ ...changed, archives: () => undefined }), /The archive of npm package bare 1\.0\.0 was not downloaded/);
+    collectNpm({ ...changed, archives: row => path.join(work, 'unpacked', row.name) });
+    assert.equal(JSON.parse(readFileSync(path.join(licenseRoot, 'npm-bare-1.0.0/NO-NOTICE-FILES.json'), 'utf8')).integrity, 'sha512-new');
+    put('unpacked/bare/LICENSE', 'synthetic\n');
+    assert.equal(collectNpm({ ...options, archives: row => path.join(work, 'unpacked', row.name) })[0].files, undefined);
+    assert.deepEqual(readdirSync(path.join(licenseRoot, 'npm-bare-1.0.0')), ['LICENSE']);
   });
 });
 
@@ -394,6 +447,11 @@ test('git keeps every retained notice file, whatever directory it is in', { skip
     const file = `docs/dependency-licenses/npm-a-1.0.0/${nested}`;
     const { status } = spawnSync('git', ['check-ignore', '--no-index', '--quiet', file], { cwd: root });
     assert.equal(status, 1, `${file} is ignored`);
+  }
+  // The exception is for directories: local files stay out.
+  for (const local of ['.DS_Store', 'vendor/.DS_Store', 'lib/.env', 'build/a.so', 'debug.log']) {
+    const file = `docs/dependency-licenses/npm-a-1.0.0/${local}`;
+    assert.equal(spawnSync('git', ['check-ignore', '--no-index', '--quiet', file], { cwd: root }).status, 0, `${file} is not ignored`);
   }
 });
 
