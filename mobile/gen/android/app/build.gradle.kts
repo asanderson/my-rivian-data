@@ -102,6 +102,35 @@ rust {
     rootDirRel = "../../../"
 }
 
+// Dependency lock and checksums.
+//
+// Every configuration of this project but the one below resolves to exactly the
+// versions in gradle.lockfile, and Gradle accepts only files whose SHA-256 is in
+// ../gradle/verification-metadata.xml; otherwise the build fails. To change a
+// dependency, run scripts/android-build.mjs once, which writes the files that
+// settings.gradle and this script include, then edit the version and run, in
+// mobile/gen/android:
+//
+//   ./gradlew --write-locks --write-verification-metadata sha256 :app:dependencies \
+//       :app:assembleUniversalRelease -x :app:rustBuildUniversalRelease
+//   node ../../../scripts/android-notices.mjs
+//
+// Review what that changes, here and in the locks of ../build.gradle.kts and
+// ../buildSrc, and remove the checksums of versions no longer used: Gradle keeps them.
+//
+// The checksums were written on Linux. Another host needs its own build of aapt2,
+// which has no checksum here yet: run the same Gradle command there and commit what
+// it adds.
+dependencyLocking {
+    lockAllConfigurations()
+    lockMode = LockMode.STRICT
+}
+// A Kotlin Multiplatform helper that no build uses. It cannot resolve an Android library
+// project such as :tauri-android, so it can have no lock state.
+configurations.matching { it.name == "implementationDependenciesMetadata" }.configureEach {
+    resolutionStrategy.deactivateDependencyLocking()
+}
+
 dependencies {
     implementation("androidx.webkit:webkit:1.14.0")
     implementation("androidx.appcompat:appcompat:1.7.1")
