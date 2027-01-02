@@ -34,6 +34,8 @@ jobs:
         run: node scripts/android-verify.mjs
       - name: Create a throwaway signing key for this development build
         run: node scripts/android-dev-key.mjs
+      - name: Check the Gradle wrapper against the checksums Gradle publishes
+        run: node scripts/check-gradle-wrapper.mjs --online
       - name: Build the development APK
         run: node scripts/android-build.mjs
       - name: Check the APK is signed

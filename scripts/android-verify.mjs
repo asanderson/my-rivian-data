@@ -9,6 +9,7 @@ main(() => {
   run('cargo', ['clippy', '--manifest-path', 'mobile/Cargo.toml', '--all-targets', '--locked', '--', '-D', 'warnings']);
   run('cargo', ['test', '--manifest-path', 'mobile/Cargo.toml', '--locked']);
   run(process.execPath, ['scripts/check-mobile-lock.mjs']);
+  run(process.execPath, ['scripts/check-gradle-wrapper.mjs']);
   // The notices check reads every locked package's published manifest.
   run('cargo', ['fetch', '--manifest-path', 'mobile/Cargo.toml', '--locked']);
   run(process.execPath, ['scripts/android-notices.mjs', '--check']);
