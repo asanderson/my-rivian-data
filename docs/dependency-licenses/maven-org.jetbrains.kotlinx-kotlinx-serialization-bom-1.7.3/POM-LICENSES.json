@@ -8,5 +8,5 @@
   ],
   "declaredBy": "org.jetbrains.kotlinx:kotlinx-serialization-bom:1.7.3",
   "artifacts": [],
-  "noticeFiles": []
+  "noticeFiles": {}
 }

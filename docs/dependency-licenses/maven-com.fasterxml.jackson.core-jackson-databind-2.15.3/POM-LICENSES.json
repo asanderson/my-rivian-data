@@ -10,8 +10,8 @@
   "artifacts": [
     "jackson-databind-2.15.3.jar"
   ],
-  "noticeFiles": [
-    "META-INF/LICENSE",
-    "META-INF/NOTICE"
-  ]
+  "noticeFiles": {
+    "META-INF/LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "META-INF/NOTICE": "612b14bc77c944ce229cbba0d14919162cfea8ed802cbf06a8e865e032d03201"
+  }
 }

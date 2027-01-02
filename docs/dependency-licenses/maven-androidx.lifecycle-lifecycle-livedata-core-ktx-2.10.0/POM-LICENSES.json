@@ -10,7 +10,7 @@
   "artifacts": [
     "lifecycle-livedata-core-ktx-2.10.0.aar"
   ],
-  "noticeFiles": [
-    "META-INF/androidx/lifecycle/lifecycle-livedata-core-ktx/LICENSE.txt"
-  ]
+  "noticeFiles": {
+    "META-INF/androidx/lifecycle/lifecycle-livedata-core-ktx/LICENSE.txt": "809fa1ed21450f59827d1e9aec720bbc4b687434fa22283c6cb5dd82a47ab9c0"
+  }
 }

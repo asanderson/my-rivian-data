@@ -13,11 +13,13 @@ removes code it finds unused. Gradle, its plugins and the Android build tools
 are not put into the APK and are not listed. Tauri's Android library is compiled
 from the `tauri` crate and is covered by that crate's row.
 
-The Rust standard library, which the native library in the APK contains, is
-listed in [the desktop notices](THIRD-PARTY-NOTICES.md) and not here.
-
-The npm packages of the interface are listed in the desktop notices too; that
-index is generated and checked by `scripts/notices.mjs`.
+The Rust standard library, which the native library in the APK contains, and the
+npm packages of the interface are not listed here but in
+[the desktop notices](THIRD-PARTY-NOTICES.md), which are generated and checked by
+`scripts/notices.mjs`. In a delivery bundle of the app, that file,
+`THIRD-PARTY-NOTICES.md`, is next to the APK, and the license and notice texts
+that both indexes link to are in the source archive of the bundle, in
+`docs/dependency-licenses/`.
 
 License names are the terms each package declares in its published manifest or,
 for npm packages, in the lock. For a Gradle library they are the names in its
@@ -30,8 +32,9 @@ from the upstream source it names. A Rust package marked as publishing none has
 no file in its archive that is named like a license, copyright or notice text,
 and nothing is invented for it. For every Gradle library, the generator also
 writes `POM-LICENSES.json`: the license names and addresses as the POM gives
-them, the POM they come from, and the notice files found in the artifact. Many
-of these libraries ship no license text, and their rows say so.
+them, the POM they come from, and the notice files found in the artifact with
+their SHA-256. Many of these libraries ship no license text, and their rows say
+so.
 
 Project source uses the repository GNU GPLv3 license (`GPL-3.0-only`).
 

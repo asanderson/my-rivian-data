@@ -10,5 +10,5 @@
   "artifacts": [
     "error_prone_annotations-2.15.0.jar"
   ],
-  "noticeFiles": []
+  "noticeFiles": {}
 }

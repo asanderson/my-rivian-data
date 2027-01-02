@@ -3,6 +3,7 @@
 // Gradle module cache; checking reads the lock file and the retained directories
 // only. License names come from the POMs and license texts from the artifacts;
 // nothing is invented when a module states or ships none.
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -10,8 +11,12 @@ import { byText, filesUnder, isNoticeFile } from './notices.mjs';
 import { zipFiles } from './zip.mjs';
 
 export const RUNTIME_CLASSPATH = 'universalReleaseRuntimeClasspath';
-/** What the POM declares, and which files the artifact held. */
+/** What the POM declares, and which files the artifact held, with their SHA-256. */
 const RECORD = 'POM-LICENSES.json';
+/** An AAR holds JARs, and a JAR may hold others. */
+const MAX_NESTED_JARS = 3;
+
+const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 
 /** The modules that a Gradle lock file places on a configuration. */
 export function lockedModules(lockText, configuration = RUNTIME_CLASSPATH) {
@@ -76,10 +81,15 @@ export const isArtifactNotice = file => isNoticeFile(path.posix.basename(file))
   || /[-_](licen[cs]e|notice)s?(\.(txt|md|html))?$/i.test(file)
   || /(^|\/)licen[cs]es?\/([^/]+\/)*([^/.]+|[^/]+\.(txt|md|html))$/i.test(file);
 
-/** The notice files of a JAR or AAR, and of the JARs inside an AAR. */
-export function artifactNotices(archive) {
-  return [...zipFiles(archive, name => name.endsWith('.jar') || isArtifactNotice(name))].flatMap(({ name, body }) => (
-    name.endsWith('.jar') ? artifactNotices(body).map(file => ({ ...file, name: `${name}/${file.name}` })) : [{ name, body }]));
+/** The notice files of a JAR or AAR called `file`, and of the JARs inside it. */
+export function artifactNotices(archive, file, depth = 0) {
+  if (depth > MAX_NESTED_JARS) throw new Error(`${file}: JARs are nested more than ${MAX_NESTED_JARS} deep.`);
+  let found;
+  try { found = [...zipFiles(archive, name => name.endsWith('.jar') || isArtifactNotice(name))]; } catch (error) {
+    throw new Error(`${file}: ${error.message}`, { cause: error });
+  }
+  return found.flatMap(({ name, body }) => (name.endsWith('.jar')
+    ? artifactNotices(body, `${file}!/${name}`, depth + 1).map(inner => ({ ...inner, name: `${name}/${inner.name}` })) : [{ name, body }]));
 }
 
 /**
@@ -133,13 +143,17 @@ export function gradleModuleCache(hints, gradleHome = process.env.GRADLE_USER_HO
     if (names.length > 0 && artifacts.length === 0) throw missing(module, 'artifact');
     const { licenses } = declaring.pom;
     return { licenses, declaredBy: licenses.length > 0 ? coordinates(declaring.module) : null,
-      artifacts: artifacts.map(name => ({ name, notices: () => artifactNotices(readFileSync(cached.get(name))) })) };
+      artifacts: artifacts.map(name => ({ name, notices() {
+        try { return artifactNotices(readFileSync(cached.get(name)), name); } catch (error) {
+          throw new Error(`Cannot read the artifact of ${coordinates(module)}: ${error.message}`, { cause: error });
+        }
+      } })) };
   };
 }
 
 function retain(module, destination, { licenses, declaredBy, artifacts }) {
   rmSync(destination, { recursive: true, force: true });
-  const files = new Set();
+  const files = new Map();
   for (const artifact of artifacts) {
     for (const { name, body } of artifact.notices()) {
       const segments = name.split('/');
@@ -147,16 +161,23 @@ function retain(module, destination, { licenses, declaredBy, artifacts }) {
         throw new Error(`${artifact.name} of ${coordinates(module)} has a notice file with an unusable name: ${name}`);
       }
       const target = path.join(destination, ...segments);
-      if (files.has(name) && !readFileSync(target).equals(body)) throw new Error(`${coordinates(module)} has two different files ${name}.`);
+      if (files.has(name) && files.get(name) !== sha256(body)) throw new Error(`${coordinates(module)} has two different files ${name}.`);
       mkdirSync(path.dirname(target), { recursive: true });
       writeFileSync(target, body);
-      files.add(name);
+      files.set(name, sha256(body));
     }
   }
   mkdirSync(destination, { recursive: true });
-  const record = { module: coordinates(module), licenses, declaredBy, artifacts: artifacts.map(item => item.name), noticeFiles: [...files].sort(byText) };
+  const record = { module: coordinates(module), licenses, declaredBy, artifacts: artifacts.map(item => item.name), 
+    noticeFiles: Object.fromEntries([...files].sort(([left], [right]) => byText(left, right))) };
   writeFileSync(path.join(destination, RECORD), `${JSON.stringify(record, null, 2)}\n`);
 }
+
+/**
+ * Whether a retained file is the recorded one. Git may have given a text file
+ * Windows line ends on checkout, which changes nothing it says.
+ */
+const unchanged = (bytes, sum) => sha256(bytes) === sum || sha256(Buffer.from(bytes.toString('latin1').replaceAll('\r\n', '\n'), 'latin1')) === sum;
 
 /**
  * The rows for the modules of a lock file. With `write`, `read` returns what the
@@ -175,7 +196,8 @@ export function collectMaven({ lockText, licenseRoot, write = true, read, hints 
     const { module: recorded, licenses, declaredBy, artifacts, noticeFiles } = JSON.parse(readFileSync(record, 'utf8'));
     const kept = filesUnder(destination).map(file => file.replaceAll(path.sep, '/'))
       .filter(file => file !== RECORD && !file.endsWith('.DS_Store')).sort(byText);
-    if (recorded !== coordinates(module) || JSON.stringify(kept) !== JSON.stringify(noticeFiles)) {
+    if (recorded !== coordinates(module) || JSON.stringify(kept) !== JSON.stringify(Object.keys(noticeFiles))
+      || !kept.every(file => unchanged(readFileSync(path.join(destination, file)), noticeFiles[file]))) {
       throw new Error(`The files in dependency-licenses/${directory} are not those its ${RECORD} lists. Remove the directory and run: ${hints.generate}`);
     }
     return { name: `${module.group}:${module.artifact}`, version: module.version, directory, licenses, files: kept.length,

@@ -157,7 +157,10 @@ test('the checked-in index lists every package in the mobile locks and says what
   assert.match(header, /every library that Gradle resolves for the runtime classpath of the release build/);
   assert.match(header, /Gradle, its plugins and the Android build tools are not put into the APK and are not listed/);
   assert.doesNotMatch(header, /not listed here yet/);
-  assert.match(header, /that index is generated and checked by `scripts\/notices\.mjs`/);
+  assert.match(header, /\[the desktop notices\]\(THIRD-PARTY-NOTICES\.md\), which are generated and checked by `scripts\/notices\.mjs`/);
+  // The About panel shows this text without the files it links to.
+  assert.match(header, /In a delivery bundle of the app, that file, `THIRD-PARTY-NOTICES\.md`, is next to the APK/);
+  assert.match(header, /texts that both indexes link to are in the source archive of the bundle, in `docs\/dependency-licenses\/`/);
   assert.doesNotMatch(header, /broader than the code linked/);
 });
 

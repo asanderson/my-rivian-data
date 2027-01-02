@@ -10,5 +10,5 @@
   "artifacts": [
     "kotlin-stdlib-2.2.10.jar"
   ],
-  "noticeFiles": []
+  "noticeFiles": {}
 }

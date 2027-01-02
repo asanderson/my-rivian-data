@@ -10,5 +10,5 @@
   "artifacts": [
     "kotlinx-serialization-core-jvm-1.7.3.jar"
   ],
-  "noticeFiles": []
+  "noticeFiles": {}
 }

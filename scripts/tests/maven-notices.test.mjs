@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import { crc32, deflateRawSync } from 'node:zlib';
@@ -34,6 +35,8 @@ function zip(entries) {
   tail.writeUInt32LE(central.length, 12); tail.writeUInt32LE(offset, 16);
   return Buffer.concat([...locals, central, tail]);
 }
+
+const sum = text => createHash('sha256').update(text).digest('hex');
 
 const withFixture = body => {
   const work = mkdtempSync(path.join(os.tmpdir(), 'my-rivian-data-maven-test-'));
@@ -93,8 +96,27 @@ test('zip archives are read from their directory and checked', () => {
 
 test('an AAR is searched together with the JARs inside it', () => {
   const classes = zip([['META-INF/NOTICE', 'inner\n'], ['a/License.class', 'code']]);
-  assert.deepEqual(artifactNotices(zip([['classes.jar', classes], ['META-INF/a/LICENSE.txt', 'outer\n'], ['R.txt', '']])).map(({ name, body }) => [name, body.toString()]),
+  assert.deepEqual(artifactNotices(zip([['classes.jar', classes], ['META-INF/a/LICENSE.txt', 'outer\n'], ['R.txt', '']]), 'a.aar').map(({ name, body }) => [name, body.toString()]),
     [['classes.jar/META-INF/NOTICE', 'inner\n'], ['META-INF/a/LICENSE.txt', 'outer\n']]);
+  const nested = levels => (levels === 0 ? zip([['LICENSE', 'deep\n']]) : zip([['in.jar', nested(levels - 1)]]));
+  assert.deepEqual(artifactNotices(nested(3), 'a.aar').map(file => file.name), ['in.jar/in.jar/in.jar/LICENSE']);
+  assert.throws(() => artifactNotices(nested(4), 'a.aar'), /a\.aar!\/in\.jar!\/in\.jar!\/in\.jar!\/in\.jar: JARs are nested more than 3 deep/);
+  assert.throws(() => artifactNotices(zip([['classes.jar', 'not a zip archive, nor anything like one']]), 'a.aar'), /^Error: a\.aar!\/classes\.jar: Not a zip archive/);
+});
+
+test('an unreadable artifact is reported with its module and file', () => {
+  const good = zip([['LICENSE', 'text '.repeat(50)]]), offset = Buffer.from(good), data = Buffer.from(good), local = Buffer.from(good);
+  offset.writeUInt32LE(0xfffffff0, good.length - 6);
+  data.fill(0xff, 37, 45);
+  local.writeUInt32LE(0xfffffff0, good.indexOf('PK\x01\x02') + 42);
+  for (const [bytes, reason] of [[Buffer.alloc(0), 'Not a zip archive'], [offset, 'Unreadable zip directory'], [local, 'Unreadable zip directory'],
+    [good.subarray(10), 'Unreadable zip'], [data, 'Cannot unpack zip entry LICENSE: ']]) {
+    withFixture(({ cache, licenseRoot, read }) => {
+      cache('g:a:1', 'a-1.pom', pom());
+      cache('g:a:1', 'a-1.jar', bytes);
+      assert.throws(() => collectMaven({ lockText: lockText([['g:a:1']]), licenseRoot, read, hints }), new RegExp(`Cannot read the artifact of g:a:1: a-1\\.jar: ${reason}`));
+    });
+  }
 });
 
 test('library notices come from the Gradle cache once, and checking needs only the lock and the retained files', () => {
@@ -139,7 +161,7 @@ test('library notices come from the Gradle cache once, and checking needs only t
     assert.equal(readFileSync(path.join(licenseRoot, 'maven-g-own-1/META-INF/LICENSE'), 'utf8'), 'text\r\n');
     assert.deepEqual(JSON.parse(readFileSync(path.join(licenseRoot, 'maven-g-own-1/POM-LICENSES.json'), 'utf8')), {
       module: 'g:own:1', licenses: [{ name: 'Apache 2.0', url: 'https://example.test/a' }], declaredBy: 'g:own:1',
-      artifacts: ['own-1.jar'], noticeFiles: ['META-INF/LICENSE', 'META-INF/x-NOTICE'],
+      artifacts: ['own-1.jar'], noticeFiles: { 'META-INF/LICENSE': sum('text\r\n'), 'META-INF/x-NOTICE': sum('notice\n') },
     });
     assert.ok(existsSync(path.join(licenseRoot, 'maven-g-named-1/classes.jar/LICENSE')));
     assert.ok(!existsSync(path.join(licenseRoot, 'maven-g-debug-1')));
@@ -162,6 +184,13 @@ test('library notices come from the Gradle cache once, and checking needs only t
     writeFileSync(path.join(licenseRoot, 'maven-g-silent-1/LICENSE'), 'added by hand\n');
     assert.throws(() => collectMaven({ ...options, write: false }), /maven-g-silent-1 are not those its POM-LICENSES\.json lists/);
     rmSync(path.join(licenseRoot, 'maven-g-silent-1/LICENSE'));
+    // So is a changed one, but not the line ends Git gives a text file on Windows.
+    const notice = path.join(licenseRoot, 'maven-g-own-1/META-INF/x-NOTICE');
+    writeFileSync(notice, 'notice\r\n');
+    assert.deepEqual(collectMaven({ ...options, write: false }), rows);
+    writeFileSync(notice, 'Notice\n');
+    assert.throws(() => collectMaven({ ...options, write: false }), /maven-g-own-1 are not those its POM-LICENSES\.json lists/);
+    writeFileSync(notice, 'notice\n');
     rmSync(path.join(licenseRoot, 'maven-g-own-1/META-INF/LICENSE'));
     assert.throws(() => collectMaven({ ...options, write: false }), /maven-g-own-1 are not those its POM-LICENSES\.json lists/);
   });
@@ -190,7 +219,7 @@ test('the checked-in index lists every locked runtime library with its license a
     const line = index.split('\n').find(text => text.startsWith(`| maven: ${name} | ${module.version} | `));
     assert.ok(line, name);
     const { noticeFiles } = JSON.parse(readFileSync(path.join(licenses, mavenDirectory(module), 'POM-LICENSES.json'), 'utf8'));
-    assert.equal(line.includes(`[files](dependency-licenses/${mavenDirectory(module)}/)`), noticeFiles.length > 0, name);
+    assert.equal(line.includes(`[files](dependency-licenses/${mavenDirectory(module)}/)`), Object.keys(noticeFiles).length > 0, name);
   }
   // No record of a version that is no longer locked is left behind.
   assert.deepEqual(readdirSync(licenses).filter(name => name.startsWith('maven-')).sort(), modules.map(mavenDirectory).sort());
