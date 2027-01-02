@@ -68,7 +68,7 @@ version and manufacturer. See [implementation status](STATUS.md).
    | `source.tar.gz` | The matching source code, with the third-party license texts |
 
 2. **Check the file.** On a computer, open a terminal in the extracted folder.
-   Most systems offer this when you right-click the folder; otherwise open a terminal
+   Many systems offer this when you right-click the folder; otherwise open a terminal
    and use `cd` with the folder's path. Then run:
 
    | System | Command |
@@ -82,7 +82,7 @@ version and manufacturer. See [implementation status](STATUS.md).
    If anything differs, do not install the app. Download the bundle again.
 
    A matching checksum shows that the APK is the one this bundle's list describes, so
-   it was not damaged while downloading or copying. It does not prove who made the
+   it was not damaged while downloading. It does not prove who made the
    bundle, or that nobody replaced both the APK and the list. For that you depend on
    downloading from the right run, as in step 1. `START-HERE.txt` and `BUILD.json` also
    give the fingerprint of the certificate that signed the app. A development build is
@@ -147,7 +147,8 @@ When the rule applies, Android will refuse this APK unless you do one of these:
 unverified developer, not only this one, for 7 days or indefinitely. Choose 7 days
 unless you need longer. `adb install` normally needs **USB debugging** turned on in
 the phone's developer settings, which lets a computer you approve control the phone.
-Turn it off again afterwards.
+Turn it off again afterwards. By Google's pages, developer mode need not stay on after
+its setup either, so you can turn that off too.
 
 Neither way has been tried with this app on a device where the rule applies. The
 project's automated test installs the app with `adb`, but on an emulator where the
@@ -251,11 +252,11 @@ both entries, the app's data and any remembered sign-in from the device.
 
 | What you see | What to do |
 | --- | --- |
-| Android says the app was not installed | Uninstall any earlier development build, check free storage space, then install again. Afterwards, [turn the install permission off](#install), even if it still fails |
-| Android or Play Protect warns about the app | Continue only if the checksum matched and you trust where you got the file. Whether you continue or stop, [turn the install permission off](#install) afterwards |
-| Android refuses to install the app because its developer is not verified | [Turn the install permission off](#install), then see [Google's developer verification](#googles-developer-verification) |
-| The phone blocks every install from outside its app store | A separate protection may be on, such as Samsung's Auto Blocker or Android's Advanced Protection. This has not been seen with this app. Turning it off lowers the phone's protection, so leave it on if you are unsure. If you do turn it off, turn it on again afterwards, and [turn the install permission off](#install) |
-| "This device needs a newer system WebView.", a note to update, or the app does not start | Update Android System WebView (or Chrome) from your app store, then open the app again |
+| Android says the app was not installed | Uninstall any earlier development build, check free storage space, then install again. Afterwards, [turn the install permission off (end of step 3)](#install), even if it still fails |
+| Android or Play Protect warns about the app | Continue only if the checksum matched and you trust where you got the file. Whether you continue or stop, [turn the install permission off (end of step 3)](#install) afterwards |
+| Android refuses to install the app because its developer is not verified | [Turn the install permission off (end of step 3)](#install), then see [Google's developer verification](#googles-developer-verification) |
+| The phone blocks every install from outside its app store | A separate protection may be on, such as Samsung's Auto Blocker or Android's Advanced Protection. This has not been seen with this app. Turning it off lowers the phone's protection, so leave it on if you are unsure. If you do turn it off, turn it on again afterwards, and [turn the install permission off (end of step 3)](#install) |
+| "This device needs a newer system WebView.", "My Rivian Data has not started.", or the app does not start | Update Android System WebView (or Chrome) from your app store, then open the app again |
 | "Switch modes?" | The app is running in the other mode. Choose **Restart** to switch or **Cancel** to stay |
 | "Your session has expired. Choose Open a new session to continue." | Choose **Open a new session** |
 | "Your Rivian sign-in expired. Sign in again to reconnect." | Sign in again |
