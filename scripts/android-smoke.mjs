@@ -3,7 +3,7 @@ import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, r
 import os from 'node:os';
 import path from 'node:path';
 import { acceptedRevisions, centreOf, containsText, findApk, hasText, MINIMUM_WEBVIEW, packageFacts, parseBadging, parseScreen, readsAcross, relevantLog,
-  smokeOptions, visibleText, webViewProvider } from './lib/android-smoke.mjs';
+  SAMPLE_VEHICLE, sampleShown, sampleText, SIGN_IN, smokeOptions, visibleText, webViewProvider } from './lib/android-smoke.mjs';
 import { main, root, run } from './lib/process.mjs';
 
 // Installs the built APK on an emulator and checks what can be observed without an
@@ -27,9 +27,6 @@ const DUMP = '/data/local/tmp/my-rivian-data-screen.xml';
 // Native code ends an unused local session after one hour (SESSION_IDLE in crates/rivian-app/src/lib.rs).
 const PAST_IDLE_SECONDS = 2 * 3600;
 
-const SAMPLE_NOTICE = 'Offline demo';
-const SAMPLE_VEHICLE = 'Demo R1T';
-const SIGN_IN = 'Connect your Rivian account';
 const NEW_SESSION = 'Open a new session';
 const EXPIRED = 'Your session has expired. Choose Open a new session to continue.';
 const ABOUT = 'About and licenses';
@@ -180,8 +177,6 @@ function open(entry) {
   const said = shell(`am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ${id}/${entry} 2>&1`, { say: true });
   if (/^\s*(?:Error|Exception|java\.)/m.test(said)) throw new Error(`The launcher entry ${entry} did not start: ${said.trim()}`);
 }
-
-const sampleShown = nodes => containsText(nodes, SAMPLE_NOTICE) && containsText(nodes, SAMPLE_VEHICLE);
 
 function newestBuildTool(name) {
   const base = path.join(sdk, 'build-tools');
@@ -395,7 +390,7 @@ async function smoke(apk) {
     open(MAIN_ENTRY);
     await look('the mode switch prompt', promptShown);
     await tap('Restart', { ignoreCase: true });
-    await look('the sign-in form without sample content', nodes => containsText(nodes, SIGN_IN) && !containsText(nodes, SAMPLE_NOTICE), { seconds: 300 });
+    await look('the sign-in form without sample content', nodes => containsText(nodes, SIGN_IN) && !sampleText(nodes), { seconds: 300 });
     const now = runningId();
     if (now === pid) throw new Error(`The mode changed without a new process (${pid}).`);
   }, 'mode switch restarts the process');
@@ -408,7 +403,7 @@ async function smoke(apk) {
       [fields.some(node => !node.password), 'the email field'], [fields.some(node => node.password), 'the password field'],
     ].filter(([found]) => !found).map(([, name]) => name);
     if (missing.length) throw new Error(`The sign-in page lacks ${missing.join(', ')}.`);
-    const sample = [SAMPLE_NOTICE, SAMPLE_VEHICLE, 'Disconnect account'].find(text => containsText(page, text));
+    const sample = sampleText(page) ?? ['Disconnect account'].find(text => containsText(page, text));
     if (sample) throw new Error(`The signed-out page shows "${sample}".`);
   }, 'signed-out sign-in form');
 

@@ -51,6 +51,21 @@ export function readsAcross(nodes, text) {
   return close(nodes.map(node => node.text || node.description).join('')).includes(close(wanted(text)));
 }
 
+/** What the sample notice says after its first words, which the page title repeats: ui/src/main.tsx. */
+const SAMPLE_NOTICE = 'Sample vehicles and data only.';
+export const SAMPLE_VEHICLE = 'Demo R1T';
+export const SIGN_IN = 'Connect your Rivian account';
+
+/** The sample page: its own notice, not only its title, and the first sample vehicle. */
+export function sampleShown(nodes) {
+  return containsText(nodes, SAMPLE_NOTICE) && containsText(nodes, SAMPLE_VEHICLE);
+}
+
+/** The first text on screen that belongs to sample mode. The page title counts. */
+export function sampleText(nodes) {
+  return ['Offline demo', SAMPLE_NOTICE, SAMPLE_VEHICLE].find(text => containsText(nodes, text));
+}
+
 /**
  * The centre of the first node labelled exactly `label` that a tap can reach.
  * A WebView can list content that is scrolled out of view, with bounds outside
@@ -108,10 +123,16 @@ export function parseBadging(output) {
   return { applicationId: identity[1], versionName: identity[2], activities: [...output.matchAll(/^launchable-activity: name='([^']+)'/gm)].map(match => match[1]) };
 }
 
-/** The last device log lines about the app, its WebView or its native code. */
+/**
+ * The last device log lines about the app, its WebView or its native code. Every
+ * `uiautomator` and `am` call starts a runtime of its own and logs that, so from
+ * AndroidRuntime only errors count: a crash is one.
+ */
 export function relevantLog(output, id, limit = 60) {
-  const names = [id, 'chromium', 'RustStdoutStderr', 'AndroidRuntime', 'Tauri', 'WebView'];
-  return output.split(/\r?\n/).filter(line => names.some(name => line.includes(name))).slice(-limit);
+  return output.split(/\r?\n/).filter(line => {
+    const [, level, tag = ''] = line.match(/^\S+ \S+ +\d+ +\d+ ([VDIWEFA]) ([^:]*)/) ?? [];
+    return line.includes(id) || /chromium|RustStdoutStderr|Tauri|WebView/i.test(tag) || tag.trim() === 'AndroidRuntime' && /[EFA]/.test(level);
+  }).slice(-limit);
 }
 
 /** What the About panel may show: `-dirty` only while tracked files are changed. See `sourceRevision`. */

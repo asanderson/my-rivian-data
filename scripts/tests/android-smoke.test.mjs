@@ -5,12 +5,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { acceptedRevisions, centreOf, containsText, findApk, hasText, packageFacts, parseBadging, parseScreen, readsAcross, relevantLog,
-  smokeOptions, visibleText, webViewProvider } from '../lib/android-smoke.mjs';
+  sampleShown, sampleText, SIGN_IN, smokeOptions, visibleText, webViewProvider } from '../lib/android-smoke.mjs';
 import { root } from '../lib/process.mjs';
 
-// None of the device output below was captured from a device: these formats come
-// from knowledge of Android and its tools. If the first CI run reads something
-// differently, compare these fixtures with the files in its diagnostics.
+// The first CI run (API 35 emulator, 2027-01-02) printed parts of what is read here.
+// A comment says where a text below is from that run. The rest, such as how a file is
+// laid out around a value, comes from knowledge of Android and its tools; compare it
+// with the diagnostics of a failed run.
 
 const id = 'org.myriviandata.app.dev';
 
@@ -77,8 +78,28 @@ test('the failure log lists each visible text once, cut and limited', () => {
   assert.deepEqual(visibleText(nodes, 2), ['A', 'B']);
 });
 
-// `dumpsys package ID`. Newer releases print the flags twice, as flags and pkgFlags.
-const packageDump = ({ flags = 'HAS_CODE ALLOW_CLEAR_USER_DATA', permissions = ['android.permission.INTERNET'] } = {}) => [
+test('sample mode is recognized by its notice, and any trace of it spoils a live page', () => {
+  // The texts of the signed-out page in the run, when its title still said "Offline demo".
+  const live = title => parseScreen(screen(...[title, 'Skip to main content', 'Application navigation', 'My Rivian Data home', 'Owner features', 'Overview', 'Charging',
+    'Vehicle health', 'Location', 'Developer tools', 'API explorer', 'Your workspace', 'End session', 'Close app', 'Connect your Rivian account', 'YOUR VEHICLES. YOUR DATA.',
+    'Sign in with the email and password you use at rivian.com to view your vehicles and their available data.', 'Email address', 'Password', 'Remember sign-in on this device',
+    'Your sign-in is kept in memory unless you choose to remember it on this device.', 'Sign in',
+    'On your device · Your Rivian dataMy Rivian Data is an independent, unofficial project.', 'About and licenses'].map(text => node({ text }))));
+  const old = live('My Rivian Data · Offline demo');
+  assert.equal(containsText(old, SIGN_IN), true);
+  assert.equal(sampleText(old), 'Offline demo');
+  assert.equal(sampleText(live('My Rivian Data')), undefined);
+  // The title and a vehicle name alone do not make a sample page.
+  const sample = (...texts) => parseScreen(screen(...['My Rivian Data · Offline demo', 'Demo R1T', ...texts].map(text => node({ text }))));
+  assert.equal(sampleShown(sample()), false);
+  assert.equal(sampleShown(sample('Offline demo', ' Sample vehicles and data only. No account is connected, and nothing here can change your vehicle.')), true);
+  assert.equal(sampleShown(sample('Offline demo Sample vehicles and data only. No account is connected, and nothing here can change your vehicle.')), true);
+});
+
+// `dumpsys package ID`. The run printed these flags and permissions, as read from this
+// layout. Newer releases print the flags twice, as flags and pkgFlags.
+const own = `${id}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`;
+const packageDump = ({ flags = 'HAS_CODE ALLOW_CLEAR_USER_DATA', permissions = ['android.permission.INTERNET', own] } = {}) => [
   'Activity Resolver Table:', '  Non-Data Actions:', '      android.intent.action.MAIN:', `        1234 ${id}/org.myriviandata.app.MainActivity filter 5678`, '',
   'Packages:', `  Package [${id}] (c0ffee):`, '    appId=10190', '    versionCode=2000 minSdk=24 targetSdk=37', '    versionName=0.2.0',
   `    flags=[ ${flags} ]`, '    privateFlags=[ PRIVATE_FLAG_ACTIVITIES_RESIZE_MODE_RESIZEABLE ]', `    pkgFlags=[ ${flags} ]`,
@@ -88,9 +109,9 @@ const packageDump = ({ flags = 'HAS_CODE ALLOW_CLEAR_USER_DATA', permissions = [
 ].join('\r\n');
 
 test('the installed package reports its flags and every permission it requests', () => {
-  const own = `${id}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`;
-  assert.deepEqual(packageFacts(packageDump({ permissions: ['android.permission.INTERNET', `${own}: restricted=true`] }), id),
-    { flags: ['HAS_CODE', 'ALLOW_CLEAR_USER_DATA'], permissions: ['android.permission.INTERNET', own] });
+  const facts = { flags: ['HAS_CODE', 'ALLOW_CLEAR_USER_DATA'], permissions: ['android.permission.INTERNET', own] };
+  assert.deepEqual(packageFacts(packageDump(), id), facts);
+  assert.deepEqual(packageFacts(packageDump({ permissions: ['android.permission.INTERNET', `${own}: restricted=true`] }), id), facts);
   assert.deepEqual(packageFacts(packageDump({ flags: 'DEBUGGABLE HAS_CODE ALLOW_BACKUP' }), id).flags, ['DEBUGGABLE', 'HAS_CODE', 'ALLOW_BACKUP']);
   assert.deepEqual(packageFacts(packageDump({ permissions: [] }), id).permissions, []);
   // Nothing readable is an error, never "no flags".
@@ -100,7 +121,9 @@ test('the installed package reports its flags and every permission it requests',
 });
 
 test('the WebView provider and its major version are read', () => {
-  const dump = line => `Current WebView Update Service state\n  Fallback logic enabled: false\n  ${line}\n  Minimum targetSdkVersion: 33\n`;
+  // From the run, shortened at the end.
+  const dump = line => ['Current WebView Update Service state', `  ${line}`, '  Minimum targetSdkVersion: 33', '  Minimum WebView version code: 636771938',
+    '  WebView package dirty: false', '  Any WebView package installed: true', '  Preferred WebView package (name, version): (com.google.android.webview, 124.0.6367.219)', ''].join('\n');
   assert.deepEqual(webViewProvider(dump('Current WebView package (name, version): (com.google.android.webview, 124.0.6367.219)')),
     { name: 'com.google.android.webview', version: '124.0.6367.219', major: 124, supported: true });
   assert.equal(webViewProvider(dump('Current WebView package (name, version): (com.android.webview, 116.0.1.2)')).supported, true);
@@ -108,23 +131,35 @@ test('the WebView provider and its major version are read', () => {
   assert.throws(() => webViewProvider(dump('Current WebView package is null')), /WebView version/);
 });
 
-// `aapt2 dump badging FILE.apk`.
+// `aapt2 dump badging FILE.apk`. In the run it gave version 1.0 and MainActivity only, not its alias.
 test('the APK names its application ID, version and launchable activities', () => {
   const text = [
-    `package: name='${id}' versionCode='2000' versionName='0.2.0' platformBuildVersionName='17' compileSdkVersion='37'`,
+    `package: name='${id}' versionCode='2000' versionName='1.0' platformBuildVersionName='17' compileSdkVersion='37'`,
     "minSdkVersion:'24'", "uses-permission: name='android.permission.INTERNET'",
     "launchable-activity: name='org.myriviandata.app.MainActivity'  label='My Rivian Data Dev' icon=''",
-    "launchable-activity: name='org.myriviandata.app.SampleLauncher'  label='My Rivian Data Dev (Sample)' icon=''", '',
+    '',
   ].join('\n');
-  assert.deepEqual(parseBadging(text), { applicationId: id, versionName: '0.2.0', activities: ['org.myriviandata.app.MainActivity', 'org.myriviandata.app.SampleLauncher'] });
+  assert.deepEqual(parseBadging(text), { applicationId: id, versionName: '1.0', activities: ['org.myriviandata.app.MainActivity'] });
   assert.deepEqual(parseBadging(text.split('\n')[0]).activities, []);
   assert.throws(() => parseBadging('not an apk'), /Cannot read the APK identity/);
 });
 
-test('the log extract keeps the last lines about the app and its runtime', () => {
-  const log = [`1 I ActivityManager: Start proc 9:${id}/u0a1`, '2 D Other: noise', '3 E AndroidRuntime: FATAL', '4 I chromium: [INFO] console', '5 I RustStdoutStderr: panicked', '6 I Tauri/Plugin: x', ''].join('\r\n');
-  assert.deepEqual(relevantLog(log, id).map(line => line[0]), ['1', '3', '4', '5', '6']);
-  assert.deepEqual(relevantLog(log, id, 2).map(line => line[0]), ['5', '6']);
+test('the log extract keeps app and crash lines, not the runtime starts of the test itself', () => {
+  const log = [
+    `01-02 17:11:01.100   512   600 I ActivityManager: Start proc 6400:${id}/u0a190 for next-top-activity`,
+    // The run's whole extract was lines like these four, from the test's own uiautomator calls.
+    '01-02 17:11:02.512  6418  6418 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<',
+    '01-02 17:11:02.515  6418  6418 I AndroidRuntime: Using default boot image',
+    '01-02 17:11:02.579  6418  6418 D nativeloader: InitDefaultPublicLibraries for_preload=1: libc.so:libwebviewchromium_plat_support.so',
+    '01-02 17:11:03.631  6418  6418 D AndroidRuntime: Shutting down VM',
+    '01-02 17:11:04.000  6400  6400 E AndroidRuntime: FATAL EXCEPTION: main',
+    '01-02 17:11:04.100  6400  6400 I chromium: [INFO:CONSOLE(1)] "x"',
+    '01-02 17:11:04.200  6400  6400 I RustStdoutStderr: panicked',
+    '01-02 17:11:04.300  6400  6400 D Tauri/Plugin: x', '',
+  ].join('\r\n');
+  const tags = lines => lines.map(line => line.slice(31).split(':')[0]);
+  assert.deepEqual(tags(relevantLog(log, id)), ['I ActivityManager', 'E AndroidRuntime', 'I chromium', 'I RustStdoutStderr', 'D Tauri/Plugin']);
+  assert.deepEqual(tags(relevantLog(log, id, 2)), ['I RustStdoutStderr', 'D Tauri/Plugin']);
 });
 
 test('a dirty revision is accepted only while the tree is dirty', () => {
