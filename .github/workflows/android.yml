@@ -1,0 +1,59 @@
+name: Verify My Rivian Data for Android
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - name: Use the runner's JDK 21 and newest installed NDK
+        run: |
+          test -d "$JAVA_HOME_21_X64" && test -d "$ANDROID_NDK_LATEST_HOME"
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          echo "NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
+      - name: Install pinned Rust toolchain with Android targets
+        run: rustup toolchain install 1.101.0 --profile minimal --component rustfmt --component clippy --target wasm32-unknown-unknown --target aarch64-linux-android --target armv7-linux-androideabi --target x86_64-linux-android
+      - name: Install WebKitGTK headers for the host-side command tests
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev
+      - name: Install locked dependencies and matching WASM CLI
+        run: node scripts/setup.mjs
+      - name: Mobile host checks (format, lint, command tests, lock parity, notices)
+        run: node scripts/android-verify.mjs
+      - name: Create a throwaway signing key for this development build
+        run: node scripts/android-dev-key.mjs
+      - name: Build the development APK
+        run: node scripts/android-build.mjs
+      - name: Check the APK is signed
+        shell: bash
+        run: |
+          set -euo pipefail
+          directory=mobile/gen/android/app/build/outputs/apk/universal/release
+          shopt -s nullglob
+          apks=("$directory"/*.apk)
+          if [ "${#apks[@]}" -ne 1 ]; then
+            echo "Expected exactly one APK in $directory, found ${#apks[@]}." >&2
+            exit 1
+          fi
+          apk="${apks[0]}"
+          if [[ "$apk" == *-unsigned.apk ]]; then
+            echo "The build produced an unsigned APK: $apk" >&2
+            exit 1
+          fi
+          build_tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          "$build_tools/apksigner" verify --print-certs "$apk"
+          echo "APK: $(basename "$apk")"
+          echo "Size: $(stat -c %s "$apk") bytes"
+          echo "SHA-256: $(sha256sum "$apk" | cut -d ' ' -f 1)"

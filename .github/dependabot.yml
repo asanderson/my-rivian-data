@@ -27,6 +27,9 @@ updates:
     commit-message:
       prefix: "deps"
     versioning-strategy: increase
+    ignore:
+      # Moves together with the tauri crate in mobile/Cargo.toml; the minor versions must match.
+      - dependency-name: "@tauri-apps/api"
     groups:
       npm-minor-and-patch:
         update-types: [minor, patch]
