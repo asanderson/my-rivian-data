@@ -9,6 +9,7 @@ import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
+import app.tauri.plugin.PluginManager
 
 /**
  * Native shell facts for the Rust host. The Rust side calls these directly;
@@ -31,7 +32,8 @@ class ShellPlugin(private val activity: Activity) : Plugin(activity) {
   fun closeApp(invoke: Invoke) {
     invoke.resolve()
     activity.runOnUiThread {
-      activity.finishAndRemoveTask()
+      // The plugin's own activity is stale if Android has recreated it since.
+      (PluginManager.activity ?: activity).finishAndRemoveTask()
       Handler(Looper.getMainLooper()).postDelayed({ Process.killProcess(Process.myPid()) }, 300)
     }
   }

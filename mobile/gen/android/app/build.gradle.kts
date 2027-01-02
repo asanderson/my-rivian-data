@@ -113,14 +113,35 @@ dependencies {
     androidTestImplementation("androidx.test.espresso:espresso-core:3.5.0")
 }
 
-// There is no unsigned release path: fail before packaging without a keystore.
-val hasKeystore = keystoreProperties.containsKey("storeFile")
-tasks.matching { it.name.endsWith("Release") && (it.name.startsWith("assemble") || it.name.startsWith("bundle")) }.configureEach {
+// There is no unsigned release path, and a key is used only for the channel it names:
+// fail before packaging or signing without a matching keystore.properties.
+val signingProblem: String? = when {
+    !keystoreProperties.containsKey("storeFile") ->
+        "keystore.properties is missing. Run node scripts/android-dev-key.mjs for a development build."
+    keystoreProperties.getProperty("channel") != channel ->
+        "keystore.properties has channel=${keystoreProperties.getProperty("channel") ?: "(not set)"}, " +
+            "but this build's channel is $channel. They must match."
+    else -> null
+}
+val releasePackaging = Regex("(assemble|bundle|package).*Release|(package|sign).*ReleaseBundle")
+tasks.matching { releasePackaging.matches(it.name) }.configureEach {
     // A local copy keeps the script object out of the configuration cache.
-    val present = hasKeystore
+    val problem = signingProblem
     doFirst {
-        if (!present) {
-            throw GradleException("keystore.properties is missing. Run node scripts/android-dev-key.mjs for a development build.")
+        if (problem != null) {
+            throw GradleException(problem)
+        }
+    }
+}
+
+// A debug build is debuggable, allows cleartext and uses the default debug key, so it
+// must never carry the release application ID.
+val debugPackaging = Regex("(assemble|bundle|package).*Debug|(package|sign).*DebugBundle")
+tasks.matching { debugPackaging.matches(it.name) }.configureEach {
+    val releaseChannel = channel == "release"
+    doFirst {
+        if (releaseChannel) {
+            throw GradleException("Debug builds are not available in the release channel.")
         }
     }
 }

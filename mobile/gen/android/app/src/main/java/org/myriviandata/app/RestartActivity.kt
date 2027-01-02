@@ -33,13 +33,16 @@ class RestartActivity : Activity() {
     private const val PID = "pid"
     private const val ENTRY = "entry"
 
+    /**
+     * The caller must not remove its task: this activity joins it and would be removed
+     * before running. onCreate ends the old process, and CLEAR_TASK clears the old task.
+     */
     fun restart(activity: Activity, mode: String) {
       activity.startActivity(
         Intent(activity, RestartActivity::class.java)
           .putExtra(PID, Process.myPid())
           .putExtra(ENTRY, if (mode == LaunchMode.DEMO) LaunchMode.SAMPLE_ENTRY else LaunchMode.MAIN_ENTRY)
       )
-      activity.finishAndRemoveTask()
     }
   }
 }
