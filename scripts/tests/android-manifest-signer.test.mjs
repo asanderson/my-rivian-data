@@ -114,10 +114,11 @@ test('the signature covers every file of the bundle, and a failure leaves nothin
 });
 
 test('the signing script needs one directory and its three inputs', () => bundle(({ directory }) => {
-  const run = (args, env) => spawnSync(process.execPath, [path.join(root, 'scripts/sign-android-manifest.mjs'), ...args],
-    { encoding: 'utf8', env: { PATH: process.env.PATH, ...env } });
-  assert.match(run([], {}).stderr, /Use sign-android-manifest\.mjs LOCAL_BUNDLE_DIRECTORY/);
-  const result = run([directory], {});
+  // Everything but what the script reads: Windows needs more than PATH to start a process.
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(?:RIVIAN|GITHUB)_/.test(name)));
+  const run = (...args) => spawnSync(process.execPath, [path.join(root, 'scripts/sign-android-manifest.mjs'), ...args], { encoding: 'utf8', env });
+  assert.match(run().stderr, /Use sign-android-manifest\.mjs LOCAL_BUNDLE_DIRECTORY/);
+  const result = run(directory);
   assert.equal(result.status, 1);
   assert.match(result.stderr, /RIVIAN_ANDROID_CERT_SHA256 is missing or empty\n {2}RIVIAN_RELEASE_GPG_KEY is missing or empty\n {2}RIVIAN_RELEASE_GPG_PASSPHRASE is missing or empty/);
   assert.ok(!SIGNED.some(name => existsSync(path.join(directory, name))));
