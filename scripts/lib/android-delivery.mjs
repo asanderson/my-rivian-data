@@ -52,15 +52,28 @@ export function assertApk({ badging, manifest, channel, version, versionCode, ce
   }
   if (!SHA256.test(certificate ?? '')) throw new Error('The APK has no readable signer certificate.');
   if (channel === 'release') {
-    if (!SHA256.test(expectedCertificate ?? '')) throw new Error('Release packaging requires RIVIAN_ANDROID_CERT_SHA256, the expected signer certificate digest (64 lowercase hexadecimal digits).');
-    if (certificate !== expectedCertificate) throw new Error('The APK signer is not the expected release certificate.');
+    if (certificate !== expectedSigner(channel, expectedCertificate)) throw new Error('The APK signer is not the expected release certificate.');
   }
   return { ...facts, compileSdk: badging.compileSdk, abis: badging.abis };
 }
 
 /**
- * The native library says which revision the build script stamped and which NDK linked
- * it, so an APK left over from another commit, or from uncommitted source, is refused.
+ * The digest a release candidate's signer must have. A development build has a throwaway
+ * key, so a digest given for one means that the channel was forgotten.
+ */
+export function expectedSigner(channel, value) {
+  if (channel === 'development') {
+    if (value) throw new Error('RIVIAN_ANDROID_CERT_SHA256 is set, but this is a development run. Set RIVIAN_ANDROID_CHANNEL=release for a release candidate, or unset RIVIAN_ANDROID_CERT_SHA256.');
+    return undefined;
+  }
+  if (!SHA256.test(value ?? '')) throw new Error('Release packaging requires RIVIAN_ANDROID_CERT_SHA256, the expected signer certificate digest (64 lowercase hexadecimal digits).');
+  return value;
+}
+
+/**
+ * The native libraries say which revision the build stamped and which NDK linked them.
+ * This covers the libraries only; that the rest of the APK is from the same source
+ * follows from packaging building it.
  */
 export function assertNativeBuild({ apk, revision, ndk }) {
   const expected = ABIS.map(abi => `lib/${abi}/librivian_mobile.so`);
@@ -69,7 +82,7 @@ export function assertNativeBuild({ apk, revision, ndk }) {
   if (names.join() !== expected.join()) throw new Error(`Unexpected native libraries in the APK: ${names.join(', ') || 'none'}.`);
   for (const { name, body } of libraries) {
     if (body.includes(`${revision}-dirty`) || !body.includes(revision)) {
-      throw new Error(`${name} was not built from the clean source of ${revision}. Run node scripts/android-build.mjs again, then package.`);
+      throw new Error(`${name} was not built from the clean source of ${revision}.`);
     }
     // The NDK's note section: the release name and the build number, each padded with zero bytes.
     const build = body.toString('latin1').match(/r\d\d[a-z]?\0+(\d{7,9})\0/)?.[1];
@@ -90,6 +103,26 @@ export function lockedVersion(lockText, module) {
   const versions = lockText.split(/\r?\n/).filter(line => line.startsWith(`${module}:`)).map(line => line.slice(module.length + 1).split('=')[0]);
   if (versions.length !== 1) throw new Error(`Expected one locked version of ${module}, found ${versions.length}.`);
   return versions[0];
+}
+
+/**
+ * The Gradle lock files, as paths below the Android project. `buildFiles` maps the path of
+ * each build script to its text. Fails unless the lock files found are exactly those that
+ * the scripts use, so that none is left out of a record or left over.
+ */
+export function gradleLockFiles(found, buildFiles) {
+  const used = new Set();
+  for (const [file, script] of Object.entries(buildFiles)) {
+    const text = script.replaceAll('\r\n', '\n');
+    const directory = file.includes('/') ? file.slice(0, file.lastIndexOf('/') + 1) : '';
+    if (/^buildscript \{$[^]*?^ {4}dependencyLocking \{$[^]*?^\}$/m.test(text)) used.add(`${directory}buildscript-gradle.lockfile`);
+    if (/^dependencyLocking \{$/m.test(text)) used.add(`${directory}gradle.lockfile`);
+    for (const [, name] of text.matchAll(/^\s*lockFile = rootProject\.file\("([^"]+)"\)$/gm)) used.add(name);
+  }
+  const unused = found.filter(file => !used.has(file)), missing = [...used].filter(file => !found.includes(file));
+  if (unused.length > 0) throw new Error(`No Gradle build file uses these lock files: ${unused.join(', ')}.`);
+  if (missing.length > 0) throw new Error(`Gradle lock files are missing: ${missing.join(', ')}.`);
+  return [...found].sort();
 }
 
 /** SHA-256 of the Apache License 2.0 text as the Apache Software Foundation publishes it. */

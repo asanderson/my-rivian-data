@@ -95,7 +95,7 @@ test('a build with uncommitted changes never carries a clean revision', () => {
   const dirty = sourceRevision({ revision, changes, channel: 'development' });
   assert.equal(dirty, `${revision}-dirty`);
   assert.ok(dirty.length <= 80, 'the About panel accepts at most 80 characters');
-  assert.throws(() => sourceRevision({ revision, changes, channel: 'release' }), /uncommitted changes to tracked files.*Commit them/);
+  assert.throws(() => sourceRevision({ revision, changes, channel: 'release' }), /uncommitted changes or untracked files.*Commit or remove them/);
 });
 
 test('the build script refuses unknown arguments and channels before anything else', () => {

@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { crc32 } from 'node:zlib';
-import { APACHE_2_0, assertApk, assertNativeBuild, lockedVersion, missingNotices, parseBadging, parseSigners, property, startHere } from '../lib/android-delivery.mjs';
+import { APACHE_2_0, assertApk, assertNativeBuild, expectedSigner, gradleLockFiles, lockedVersion, missingNotices, parseBadging, parseSigners, property, startHere } from '../lib/android-delivery.mjs';
 import { checkManifest, parseManifest } from '../lib/android-manifest.mjs';
 import { lockedModules, recordedArtifacts } from '../lib/maven-notices.mjs';
 import { root } from '../lib/process.mjs';
@@ -77,6 +78,34 @@ test('a release candidate must carry the release ID and the expected signer', ()
   assert.equal(assertApk({ ...release, expectedCertificate: digest }).labels.sample, 'My Rivian Data (Sample)');
   assert.throws(() => assertApk({ ...accepted, channel: 'release', expectedCertificate: digest }), /release builds use org\.myriviandata\.app\./);
   assert.throws(() => assertApk({ ...release, channel: 'development' }), /development builds use org\.myriviandata\.app\.dev\./);
+});
+
+test('the expected signer is required for a release and refused for a development run', () => {
+  assert.equal(expectedSigner('release', digest), digest);
+  for (const value of [undefined, '', 'x']) assert.throws(() => expectedSigner('release', value), /requires RIVIAN_ANDROID_CERT_SHA256/);
+  for (const value of [undefined, '']) assert.equal(expectedSigner('development', value), undefined);
+  assert.throws(() => expectedSigner('development', digest), /RIVIAN_ANDROID_CERT_SHA256 is set, but this is a development run\. Set RIVIAN_ANDROID_CHANNEL=release .* or unset/);
+});
+
+test('every Gradle lock file is recorded, and one that no build file uses is refused', () => {
+  const directory = path.join(root, 'mobile/gen/android'), names = ['build.gradle.kts', 'app/build.gradle.kts', 'buildSrc/build.gradle.kts'];
+  const scripts = Object.fromEntries(names.map(name => [name, readFileSync(path.join(directory, name), 'utf8')]));
+  const locks = ['app/gradle.lockfile', 'buildSrc/buildscript-gradle.lockfile', 'buildSrc/gradle.lockfile', 'buildscript-gradle.lockfile', 'tauri-android.lockfile'];
+  assert.deepEqual(gradleLockFiles([...locks].reverse(), scripts), locks);
+  assert.throws(() => gradleLockFiles([...locks, 'old.lockfile'], scripts), /No Gradle build file uses these lock files: old\.lockfile/);
+  assert.throws(() => gradleLockFiles([...locks, 'gradle.lockfile'], scripts), /uses these lock files: gradle\.lockfile/);
+  for (const lock of locks) assert.throws(() => gradleLockFiles(locks.filter(name => name !== lock), scripts), /lock files are missing/, lock);
+});
+
+test('packaging refuses what it can see before it builds', () => {
+  const script = (args, env) => {
+    const result = spawnSync(process.execPath, [path.join(root, 'scripts/android-package.mjs'), ...args], { encoding: 'utf8', env: { ...process.env, RIVIAN_ANDROID_CERT_SHA256: '', RIVIAN_ANDROID_CHANNEL: 'development', ...env } });
+    assert.equal(result.status, 1);
+    return result.stderr;
+  };
+  assert.match(script(['--skip-build'], {}), /Unknown argument: --skip-build/);
+  assert.match(script([], { RIVIAN_ANDROID_CERT_SHA256: digest }), /this is a development run/);
+  assert.match(script([], { RIVIAN_ANDROID_CHANNEL: 'release' }), /Release packaging requires RIVIAN_ANDROID_CERT_SHA256/);
 });
 
 test('the merged manifest of a real APK is on the list, and every change to it is refused by name', () => {

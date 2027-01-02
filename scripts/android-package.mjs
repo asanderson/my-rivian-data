@@ -4,21 +4,23 @@ import { main, root, run } from './lib/process.mjs';
 import { sha256 } from './lib/delivery.mjs';
 import { createSboms } from './lib/sbom.mjs';
 import { androidVersionCode, readSharedVersion } from './lib/app-version.mjs';
+import { buildApk, headRevision, treeChanges } from './lib/android-build.mjs';
 import { buildChannel, refuseArguments } from './lib/android-signing.mjs';
-import { APACHE_2_0, assertApk, assertNativeBuild, lockedVersion, missingNotices, parseBadging, parseSigners, property, startHere } from './lib/android-delivery.mjs';
+import { APACHE_2_0, assertApk, assertNativeBuild, expectedSigner, gradleLockFiles, lockedVersion, missingNotices, parseBadging, parseSigners, property, startHere } from './lib/android-delivery.mjs';
 import { parseManifest } from './lib/android-manifest.mjs';
 import { recordedArtifacts } from './lib/maven-notices.mjs';
 import { wrapperPin } from './lib/gradle-wrapper.mjs';
 
-// Checks the APK that scripts/android-build.mjs made and puts it into dist/android
-// with its checksums, build facts, SBOMs, notices, license and source. Publishes nothing.
+// Builds the APK from a clean HEAD, checks it and puts it into dist/android with its
+// checksums, build facts, SBOMs, notices, license and source. Publishes nothing. It never
+// takes an APK that is already there: a clean tree alone does not prove where one came from.
 
 const PREFIX = 'my-rivian-data-source/';
 const ANDROID = 'mobile/gen/android';
 const NOTICES = ['ANDROID-THIRD-PARTY-NOTICES.md', 'THIRD-PARTY-NOTICES.md'];
 const read = file => readFileSync(path.join(root, file), 'utf8');
 
-/** The newest installed build-tools, as the signature check in the workflow uses. */
+/** The newest installed build-tools. */
 function buildTools() {
   const base = path.join(process.env.ANDROID_HOME, 'build-tools');
   const version = (existsSync(base) ? readdirSync(base) : []).sort((left, right) => left.localeCompare(right, undefined, { numeric: true })).at(-1);
@@ -29,36 +31,45 @@ function buildTools() {
 
 /** HEAD, if it is the source of everything in the tree. */
 function cleanRevision() {
-  const changes = run('git', ['status', '--porcelain', '--untracked-files=normal'], { capture: true }).trim();
+  const changes = treeChanges();
   if (changes) {
-    throw new Error(`The source archive is made from HEAD, so the tree must have no changes:\n${changes}\nCommit them (or remove what does not belong), run node scripts/android-build.mjs again, then run this script.`);
+    throw new Error(`The APK and the source archive are made from HEAD, so the tree must have no changes and no untracked files:\n${changes}\nCommit them or remove what does not belong, then run this script again.`);
   }
-  return run('git', ['rev-parse', 'HEAD'], { capture: true }).trim();
+  return headRevision();
+}
+
+/** SHA-256 of every Gradle lock file, by path below the Android project. */
+function gradleLocks() {
+  const tracked = pattern => run('git', ['ls-files', '--', `:(glob)${ANDROID}/**/${pattern}`], { capture: true }).split('\n').filter(Boolean);
+  const scripts = [...tracked('*.gradle.kts'), ...tracked('*.gradle')];
+  const below = file => file.slice(ANDROID.length + 1);
+  const files = gradleLockFiles(tracked('*.lockfile').map(below), Object.fromEntries(scripts.map(file => [below(file), read(file)])));
+  return Object.fromEntries(files.map(file => [file, sha256(path.join(root, ANDROID, file))]));
 }
 
 main(() => {
   refuseArguments(process.argv.slice(2));
   const channel = buildChannel(process.env.RIVIAN_ANDROID_CHANNEL);
-  for (const name of ['JAVA_HOME', 'ANDROID_HOME', 'NDK_HOME']) if (!process.env[name]) throw new Error(`Set ${name} as for the build.`);
-  const version = readSharedVersion(root);
-  const revision = cleanRevision();
-  const outputs = path.join(root, ANDROID, 'app/build/outputs/apk/universal/release');
-  const found = existsSync(outputs) ? readdirSync(outputs).filter(name => name.endsWith('.apk')) : [];
-  if (found.length !== 1 || found[0].endsWith('-unsigned.apk')) throw new Error('Expected exactly one signed universal release APK. Run node scripts/android-build.mjs first.');
-
-  // The bundle is put together beside its final place and moved there when complete.
+  const expectedCertificate = expectedSigner(channel, process.env.RIVIAN_ANDROID_CERT_SHA256);
+  // An earlier bundle must not outlive a failed run. The new one is put together beside
+  // its final place and moved there when complete.
   const output = path.join(root, 'dist/android'), staging = path.join(root, 'dist/android.incomplete');
   const inStaging = name => path.join(staging, name);
-  rmSync(staging, { recursive: true, force: true });
+  for (const directory of [output, staging]) rmSync(directory, { recursive: true, force: true });
+  const revision = cleanRevision();
+  const version = readSharedVersion(root), locks = gradleLocks();
+  const built = buildApk(channel);
+  if (built.revision !== revision || cleanRevision() !== revision) throw new Error('HEAD or the tree changed while building. Run this script again.');
+
   mkdirSync(staging, { recursive: true });
   try {
     const apk = `my-rivian-data-${version}-android-${channel}.apk`;
-    copyFileSync(path.join(outputs, found[0]), inStaging(apk));
+    copyFileSync(built.apk, inStaging(apk));
 
     // Every check reads the copy that is delivered.
     const inspect = buildTools(), dump = (...args) => run(inspect.tool('aapt2'), ['dump', ...args], { capture: true });
     const certificate = parseSigners(run(inspect.tool('apksigner'), ['verify', '--print-certs', inStaging(apk)], { capture: true }));
-    const facts = assertApk({ channel, version, versionCode: androidVersionCode(version), certificate, expectedCertificate: process.env.RIVIAN_ANDROID_CERT_SHA256,
+    const facts = assertApk({ channel, version, versionCode: androidVersionCode(version), certificate, expectedCertificate,
       badging: parseBadging(dump('badging', inStaging(apk))),
       manifest: parseManifest(dump('xmltree', '--file', 'AndroidManifest.xml', inStaging(apk))) });
     const ndk = property(readFileSync(path.join(process.env.NDK_HOME, 'source.properties'), 'utf8'), 'Pkg.Revision', 'NDK_HOME/source.properties');
@@ -94,9 +105,7 @@ main(() => {
         publisher: channel === 'release' ? 'Matches the expected release certificate digest supplied to this packaging run' : 'none: development signing key, no publisher identity' },
       source: { file: 'source.tar.gz', sha256: sha256(inStaging('source.tar.gz')) },
       locks: { cargo_mobile: lock('mobile/Cargo.lock'), cargo_desktop: lock('Cargo.lock'), npm_ui: lock('ui/package-lock.json'), npm_mobile: lock('mobile/package-lock.json'),
-        gradle_app: lock(`${ANDROID}/app/gradle.lockfile`), gradle_plugins: lock(`${ANDROID}/buildscript-gradle.lockfile`),
-        gradle_buildsrc: lock(`${ANDROID}/buildSrc/gradle.lockfile`), gradle_buildsrc_plugins: lock(`${ANDROID}/buildSrc/buildscript-gradle.lockfile`),
-        gradle_verification_metadata: lock(`${ANDROID}/gradle/verification-metadata.xml`) },
+        gradle: locks, gradle_verification_metadata: lock(`${ANDROID}/gradle/verification-metadata.xml`) },
       tools: {
         rust: run('rustc', ['--version'], { capture: true }).trim(), node: process.version, ndk,
         jdk: `${property(jdk, 'JAVA_VERSION', 'JAVA_HOME/release')} (${property(jdk, 'IMPLEMENTOR', 'JAVA_HOME/release')})`,
@@ -105,18 +114,18 @@ main(() => {
         android_gradle_plugin: lockedVersion(pluginLock, 'com.android.tools.build:gradle'),
         kotlin_gradle_plugin: lockedVersion(pluginLock, 'org.jetbrains.kotlin:kotlin-gradle-plugin'),
         tauri_cli: toolLock.packages['node_modules/@tauri-apps/cli'].version,
-        note: 'ndk matches the note in the native libraries. rust, node, jdk and build_tools_inspection are those of the packaging run; the rest are the locked or pinned versions.',
+        note: 'The packaging run built the APK. rust, node, ndk and jdk are those it used, build_tools_inspection read the APK back, and the rest are the locked or pinned versions.',
       },
       ci: process.env.GITHUB_ACTIONS === 'true' ? { repository: process.env.GITHUB_REPOSITORY, workflow: process.env.GITHUB_WORKFLOW, runId: process.env.GITHUB_RUN_ID,
         runner_image: process.env.ImageOS ?? null, runner_image_version: process.env.ImageVersion ?? null } : null,
-      reproducibility: 'Clean HEAD and locked dependencies; rebuild required. Byte-for-byte reproducibility is not claimed.',
+      reproducibility: 'Built by the packaging run from a clean HEAD with locked dependencies. Byte-for-byte reproducibility is not claimed.',
     }, null, 2) + '\n');
     writeFileSync(inStaging('START-HERE.txt'), startHere({ version, revision, channel, apk, certificate, apacheText }));
     const files = readdirSync(staging).sort();
     writeFileSync(inStaging('SHA256SUMS'), files.map(name => `${sha256(inStaging(name))}  ${name}\n`).join(''));
-    if (cleanRevision() !== revision) throw new Error('HEAD changed while packaging. Build and package again.');
-    rmSync(output, { recursive: true, force: true });
+    if (cleanRevision() !== revision) throw new Error('HEAD changed while packaging. Run this script again.');
     renameSync(staging, output);
+    console.log(`\nAPK: ${apk}\nSHA-256: ${sha256(path.join(output, apk))}\nSigner certificate SHA-256: ${certificate}`);
   } finally { rmSync(staging, { recursive: true, force: true }); }
   console.log(`\nAndroid ${channel} bundle created in ${output}`);
 });
