@@ -47,7 +47,7 @@ given in full in collapsed blocks; expand a block to copy it.
 | --- | --- |
 | A | **Implemented** (Tasks 1–2), reviewed after each task and as a whole. The [phase file](2027-01-01-android-app/phase-a-shared-core.md#as-built) ends with an as-built record |
 | B | **Implemented** (Tasks 3–4), reviewed after each task and as a whole. The [phase file](2027-01-01-android-app/phase-b-interface.md#as-built) ends with an as-built record |
-| C | **Implemented** (Tasks 5a and 5–8), reviewed after each task and as a whole, except Task 7, Step 8: a development APK builds and is signed in CI, but **the app has never been started on an emulator or device**. The [phase file](2027-01-01-android-app/phase-c-android-host.md#as-built) ends with an as-built record |
+| C | **Implemented** (Tasks 5a and 5–8), reviewed after each task (Task 8 with the whole phase) and as a whole, except Task 7, Step 8: a development APK builds and is signed in CI, but **the app has never been started on an emulator or device**. The [phase file](2027-01-01-android-app/phase-c-android-host.md#as-built) ends with an as-built record |
 | D–E | Not started |
 
 ## Tasks

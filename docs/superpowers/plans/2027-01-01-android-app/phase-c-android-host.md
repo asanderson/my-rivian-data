@@ -2258,9 +2258,9 @@ Expected: the **Verify My Rivian Data for Android** run passes through **Build t
 ## As built
 
 Tasks 5 to 8 were implemented on 2027-01-02, preceded by an added Task 5a, with a
-fresh subagent per task, a review after each task (most needed one or two fix
-rounds), and a review of the whole phase followed by a fix wave and two small
-follow-ups. The code blocks above are the plan as first written. The committed
+fresh subagent per task, a review after each of Tasks 5a to 7 (most needed one
+or two fix rounds), and a review of the whole phase, which also covered Task 8,
+followed by a fix wave and two small follow-ups. The code blocks above are the plan as first written. The committed
 code supersedes them.
 
 **One step was not done: Task 7, Step 8 (install and look at it on an emulator
