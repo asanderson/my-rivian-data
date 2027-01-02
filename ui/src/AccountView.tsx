@@ -32,7 +32,7 @@ export function AccountView({ account, onChanged, onSessionExpired }: {
     if (sensitive) sensitive.value = '';
     setBusy(true); setProblem(''); setNotice('');
     try {
-      const status = readAccountStatus(await request('/api/account/' + (mfa ? 'otp' : 'login'), body));
+      const status = readAccountStatus(await request(mfa ? '/api/account/otp' : '/api/account/login', body));
       if (!mounted.current) return;
       form.current?.reset();
       await onChanged(status);

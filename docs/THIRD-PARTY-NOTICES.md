@@ -10,7 +10,7 @@ published archive, pinned upstream or owning-project license files and provenanc
 are included. Declared terms below come from Cargo package metadata or the npm
 lock, without inventing missing license grants.
 
-The bundled React/react-dom/scheduler runtime notices are included. npm build
+The bundled React/react-dom/scheduler runtime and Tauri API bridge notices are included. npm build
 packages are not distributed as dependency binaries in the desktop payload;
 their available installed notice files are included for source-build attribution.
 Optional npm packages for other platforms that are not installed on this host
@@ -355,6 +355,7 @@ presence is not a claim that those versions are linked into the current build.
 | npm: @rolldown/binding-win32-arm64-msvc | 1.2.13 | MIT | Metadata only; optional build package not installed on this host |
 | npm: @rolldown/binding-win32-x64-msvc | 1.2.13 | MIT | Metadata only; optional build package not installed on this host |
 | npm: @rolldown/pluginutils | 1.0.1 | MIT | [files](dependency-licenses/npm-rolldown-pluginutils-1.0.1/) |
+| npm: @tauri-apps/api | 2.13.0 | Apache-2.0 OR MIT | [files](dependency-licenses/npm-tauri-apps-api-2.13.0/) |
 | npm: @types/react | 19.3.0 | MIT | [files](dependency-licenses/npm-types-react-19.3.0/) |
 | npm: @types/react-dom | 19.3.0 | MIT | [files](dependency-licenses/npm-types-react-dom-19.3.0/) |
 | npm: @typescript/typescript-aix-ppc64 | 7.0.2 | Apache-2.0 | Metadata only; optional build package not installed on this host |

@@ -46,7 +46,8 @@ given in full in collapsed blocks; expand a block to copy it.
 | Phase | State |
 | --- | --- |
 | A | **Implemented** (Tasks 1–2), reviewed after each task and as a whole. The [phase file](2027-01-01-android-app/phase-a-shared-core.md#as-built) ends with an as-built record |
-| B–E | Not started |
+| B | **Implemented** (Tasks 3–4), reviewed after each task and as a whole. The [phase file](2027-01-01-android-app/phase-b-interface.md#as-built) ends with an as-built record |
+| C–E | Not started |
 
 ## Tasks
 
@@ -133,11 +134,34 @@ Settle each item in the task named, before writing that task's code.
 | `end_session` and `close_session` match the session ID only, not expiry. Both hosts authorize first, so this is unreachable today; decide the semantics | Task 5 |
 | The signed-in half of the service has no test at any level: results released after I/O, epoch-bound confirmations, the `command_outcome_unknown` mapping, the 403 row of the upstream mapping and the stream wiring. The live browser suite answers those routes in the browser. Add a fake-gateway seam in `rivian-api`, or one "release after I/O" helper tested with stand-ins | Task 5 or 6 |
 | No test fails if `suspend_telemetry` stops calling `TelemetryService::stop` | With the seam above; until then, the device acceptance row for live updates |
-| The shared messages for `session_required` and `demo_mode` use desktop wording ("Launch the application again", "Restart without --demo"). Desktop needs them unchanged; give Android its own | Task 4 |
+| The shared messages for `session_required` and `demo_mode` use desktop wording ("Launch the application again", "Restart without --demo"). Desktop needs them unchanged; give Android its own | Done in Task 4 (`nativeMessage` in `ui/src/host.ts`) |
 | `crates/rivian-app/src/lib.rs` is about 840 lines. Move the telemetry and command operations into modules when those parts are next edited | Task 5 |
 | `requests::parse` serializes the whole value to measure it; a counting writer would stop at the limit | Task 5 |
 | A differential HTTP probe found the old and new desktop hosts identical. A trimmed version would make a permanent golden-transcript test for "desktop behavior must not change" | Any phase |
 | Cargo prints `unused workspace dependency serde-wasm-bindgen`; it was there before this work | Housekeeping |
+
+## Carried forward from the Phase B reviews
+
+Settle each item in the task named, before writing that task's code.
+
+| Item | Where |
+| --- | --- |
+| **Plan defect, corrected in the Phase C file:** the planned Android content security policy had `connect-src ipc: http://ipc.localhost`, without `'self'`. The interface fetches its WASM module from the bundled assets, so that policy left every owner view reading "Vehicle information is unavailable". The policy is now `connect-src 'self' ipc: http://ipc.localhost`. Tauri passes `connect-src` through unchanged, so nothing else repairs it. Keep both bridge sources: ordinary commands use `postMessage`, larger replies are fetched from `http://ipc.localhost` | Task 5 |
+| The emulator smoke test would have passed with the WASM module blocked, because the page still shows the sample vehicle's name and the session controls. Assert a reading, or that "Vehicle information is unavailable" is absent | Task 9 |
+| Step 10 compares the interface's route table with the Rust command list by name only. Compare each route's with-body flag too, derived from the Rust source (a command with a `body: Value` parameter has a body). They match 21 of 21 as planned | Task 5, Step 10 |
+| A real Tauri rejection must arrive as a plain `{ status, code, message }` object. The planned mock-runtime tests assert status and code; the first delivery through a real WebView is in Task 7 | Tasks 5 and 7 |
+| Reloading the page must make `local_session` open a fresh session. `local_session` waits for the remembered sign-in to be restored, and the interface allows 45 seconds | Tasks 5 and 9 |
+| The About panel accepts notices of at most 262,144 characters and shows nothing if any field is over its limit. Assert the notices' size in Rust, and keep `about` usable without a local session, because the panel does not handle a session error | Task 5 |
+| The `demo_mode` wording names the launcher entries **My Rivian Data** and **My Rivian Data (Sample)**; the manifest labels must match | Tasks 7 and 12 |
+| Emulator smoke test and device checklist: the Open a new session button, an About panel step, and the live-update stop, including a paused-but-visible activity (Tauri's `Suspended` is `onPause`; the interface listens for `visibilitychange`) | Tasks 9 and 13 |
+| Print the emulator image's WebView version first (`adb shell dumpsys webviewupdate`). If it is older than 116 the smoke test stops at the update notice | Task 9 |
+| The About panel reuses developer styling; its text is 10 to 12 px at phone width | Task 7, Step 8 |
+| Strings that ignore the host and can show in the mobile app: the session panel's "until you disconnect or stop it", "Relaunch the app" in `AccountView.tsx` and `operations.ts`, and the developer view's "local service", "Rebuild the WASM assets and relaunch", "HTTP {status}", "POST /api/…", "Local host" and "Session and CSRF credentials" | Task 7, Step 8 (owner views); Task 13 (developer view) |
+| `AccountView.tsx` shows any error from starting over verbatim, so an expired session can say "Choose Open a new session" where no such button is on screen | Task 7, Step 8 |
+| Dependabot's `/ui` entry can raise `@tauri-apps/api` on its own, while Tauri's tooling expects it to match the `tauri` crate's minor version. Ignore it there, or group it with the crate | Task 5 or 8 |
+| The interface's native path runs in Chromium with a stand-in bridge and a static server for `ui/dist`, with no host binary and no Android SDK. A third Chromium suite built that way would cover the button conditions, the About panel, the WebView notice, the visibility listener, empty page storage and zero HTTP requests | Task 9, or earlier |
+| The generic reply for a bridge module that fails to load has no unit test (it needs module mocking) | Task 9 |
+| Present before this work: the npm section of `docs/THIRD-PARTY-NOTICES.md` is behind `ui/package-lock.json` for many packages. A lock-against-notices check in `scripts/verify.mjs` would stop the drift | Housekeeping |
 
 ## Self-review
 
@@ -152,5 +176,5 @@ Two ways to carry this out:
 1. **Subagent-driven (recommended):** a fresh subagent per task with review between tasks, using superpowers:subagent-driven-development.
 2. **Inline:** execute tasks in one session with checkpoints, using superpowers:executing-plans.
 
-Phase A is done. Phases B and C come next; B is independent of A's internals,
-and C starts with the items carried forward above.
+Phases A and B are done. Phase C comes next and starts with the items carried
+forward above.

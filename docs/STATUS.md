@@ -107,6 +107,27 @@ host hides the interface. No host calls it yet. Its ordering is covered by unit
 tests with stand-in stream functions only; it has not been run against a real
 stream or device.
 
+### Interface transport seam (2027-01-01)
+
+The interface can now send each local request either over loopback HTTP, as
+before, or as one fixed native command when it runs inside the planned mobile
+app. On Linux with Rust 1.101.0 and Node 24, `node scripts/verify.mjs` passed:
+160 Rust tests, 62 UI tests (18 of them for the new transport and
+host-specific wording), 21 script tests (2 skipped as Windows-only), strict
+clippy, formatting, TypeScript, the embedded release build and native/WASM
+parity. Both Chromium smoke suites passed on the native release executable;
+their existing steps are unchanged, and they now also assert that the desktop
+page does not request the bridge chunk.
+
+No mobile host exists yet. Unit tests with a stand-in bridge cover the
+native-command path (routing, argument shape, failures, cancellation, limits),
+the host-specific wording and the two host checks. Nothing automated covers the
+About panel, the Open a new session control, the outdated-WebView notice as
+rendered, or the listener that stops live updates when the page is hidden, beyond
+the desktop smoke suites checking that the first two do not appear on desktop.
+None of this has run inside an Android WebView or on a device. Windows and macOS
+were not run on this host, and no result for them is recorded here.
+
 ## Resource measurement scope
 
 The implemented benchmark runner measures a fixed synthetic vehicle-state

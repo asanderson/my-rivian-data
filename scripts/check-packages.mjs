@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { main, root, run } from './lib/process.mjs';
 import { sha256, verifyPayload } from './lib/delivery.mjs';
 import { startLocalHost } from './lib/local-host.mjs';
+import { attachDiskImage } from './lib/native-packages.mjs';
 
 main(async () => {
   const args = process.argv.slice(2);
@@ -57,7 +58,7 @@ main(async () => {
       run('powershell.exe', ['-NoProfile', '-NonInteractive', '-File', path.join(root, 'packaging/windows/check-install.ps1'), '-Installer', path.join(output, `${name}-setup.exe`), '-Version', build.version, '-Revision', build.revision.slice(0, 12)]);
     } else if (process.platform === 'darwin') {
       const mount = path.join(temporary, 'mount');
-      run('hdiutil', ['attach', '-readonly', '-nobrowse', '-mountpoint', mount, path.join(output, `${name}.dmg`)]);
+      attachDiskImage(path.join(output, `${name}.dmg`), mount);
       try {
         const app = path.join(mount, 'My Rivian Data.app');
         run('plutil', ['-lint', path.join(app, 'Contents/Info.plist')]);
