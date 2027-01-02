@@ -235,3 +235,8 @@ __marimo__/
 
 # Atomic diagram-render intermediates
 /docs/diagrams/*.png.tmp
+
+# Notice files keep the paths of their packages, which the generic rules above
+# (lib/, dist/, build/ and so on) would otherwise leave out of the repository.
+!docs/dependency-licenses/**
+docs/dependency-licenses/**/.DS_Store

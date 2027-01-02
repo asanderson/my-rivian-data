@@ -375,6 +375,7 @@ test('the checked-in desktop index lists every package in both desktop locks and
   for (const row of packages) {
     const line = lines.find(text => text.startsWith(`| npm: ${row.name} | ${row.version} | ${row.license} | `));
     assert.ok(line, row.name);
+    assert.ok(!line.includes('none retained'), row.name);
     if (!row.dev) assert.ok(line.includes('[files]'), row.name);
   }
   for (const [, directory] of index.matchAll(/\]\(dependency-licenses\/([^)]+)\/\)/g)) {
@@ -386,6 +387,14 @@ test('the checked-in desktop index lists every package in both desktop locks and
   assert.match(header, /every package in `ui\/package-lock\.json`/);
   assert.match(header, /not linked into a desktop executable/);
   assert.ok(header.includes(`\`dependency-licenses/rust-${toolchain}/\``));
+});
+
+test('git keeps every retained notice file, whatever directory it is in', { skip: !existsSync(path.join(root, '.git')) }, () => {
+  for (const nested of ['lib/a.js.LICENSE', 'dist/LICENSE', 'build/NOTICE', 'var/parts/COPYING', 'downloads/x.spec.LICENSE']) {
+    const file = `docs/dependency-licenses/npm-a-1.0.0/${nested}`;
+    const { status } = spawnSync('git', ['check-ignore', '--no-index', '--quiet', file], { cwd: root });
+    assert.equal(status, 1, `${file} is ignored`);
+  }
 });
 
 test('both generators reject an unknown argument', () => {

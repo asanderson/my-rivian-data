@@ -22,30 +22,35 @@ invented.
 Notice files are retained under `dependency-licenses/`. Those of packages are
 verbatim copies from the published package or, where `UPSTREAM-SOURCE.json`
 beside them says so, from the upstream source it names. For a package version
-with no directory yet, the generator copies the license, copyright, notice,
-authors and patent files at the top level of the published package. It leaves an
-existing directory as it is, so one made earlier may also hold files from
-subdirectories, or not every top-level file. A Rust package marked as publishing
-none has no such file at the top level of its archive. The Rust library's
-`COPYRIGHT-library.html` is a verbatim copy from the installed toolchain, retained in
-`dependency-licenses/rust-1.101.0/`.
+with no directory yet, the generator copies the files of the published package,
+at any depth outside a nested `node_modules`, whose names begin with license,
+licence, copying, copyright, notice, authors, unlicense or patents or end in
+`.LICENSE`, and third-party notice files such as `ThirdPartyNotices.txt` and
+`THIRD-PARTY-LICENSE`. Nested files keep their paths, and a file named like
+program source is not taken for a notice. An npm package that needs notices of
+its own, has none retained and is not installed where the generator runs is
+downloaded from the address in `ui/package-lock.json` and checked against the
+lock's integrity digest before it is unpacked. A directory that already holds
+files is left as it is. Directories made before these rules may therefore hold
+less, for example only files from the top level, or no third-party notice or
+UNLICENSE file that the package publishes. A package marked as publishing none
+has no file that these rules take. The Rust library's
+`COPYRIGHT-library.html` is a verbatim copy from the installed toolchain,
+retained in `dependency-licenses/rust-1.101.0/`.
 
 A platform binary of an npm tool is a package that the tool lists as optional,
 that is named after it (the tool's name and a hyphen, or the npm scope that
-carries the tool's name) and that has the same version and declared license.
-The binary's row links the tool's files, and the generator retains none for the
-binary itself. A row
-marked `none retained` is an optional build package for particular systems that
-was not installed where this index was generated: no file of it is retained,
-and this does not say that it publishes none.
+carries the tool's name), that has the same version and declared license, and
+that the lock marks optional and limits to some systems or processors. The
+binary's row links the tool's files, and the generator retains none for the
+binary itself.
 
 The npm packages that the lock does not mark as development dependencies are the
 interface's runtime dependencies, which are bundled into the page the app
-ships; notices are retained for each of them. The npm build packages are not
-distributed as dependency binaries in the desktop payload; their retained
-notices are for source-build attribution. `scripts/package.mjs` puts SBOMs
-beside the desktop packages it builds, which record the Cargo archive digests
-and npm integrity digests from the locks.
+ships. The npm build packages are not distributed as dependency binaries in the
+desktop payload; their retained notices are for source-build attribution.
+`scripts/package.mjs` puts SBOMs beside the desktop packages it builds, which
+record the Cargo archive digests and npm integrity digests from the locks.
 
 Project source uses the repository's GNU GPLv3 license (`GPL-3.0-only`); these
 notices preserve the separate terms of third-party dependencies. Directories for
@@ -426,7 +431,7 @@ part of the current build.
 | npm: csstype | 3.2.3 | MIT | [files](dependency-licenses/npm-csstype-3.2.3/) |
 | npm: detect-libc | 2.1.2 | Apache-2.0 | [files](dependency-licenses/npm-detect-libc-2.1.2/) |
 | npm: fdir | 6.5.0 | MIT | [files](dependency-licenses/npm-fdir-6.5.0/) |
-| npm: fsevents | 2.3.3 | MIT | none retained: optional build package for darwin, not installed where this index was generated |
+| npm: fsevents | 2.3.3 | MIT | [files](dependency-licenses/npm-fsevents-2.3.3/) |
 | npm: lightningcss | 1.33.0 | MPL-2.0 | [files](dependency-licenses/npm-lightningcss-1.33.0/) |
 | npm: lightningcss-android-arm64 | 1.33.0 | MPL-2.0 | platform binary of npm: lightningcss; that package's [files](dependency-licenses/npm-lightningcss-1.33.0/) are retained once |
 | npm: lightningcss-darwin-arm64 | 1.33.0 | MPL-2.0 | platform binary of npm: lightningcss; that package's [files](dependency-licenses/npm-lightningcss-1.33.0/) are retained once |
@@ -440,7 +445,7 @@ part of the current build.
 | npm: lightningcss-win32-arm64-msvc | 1.33.0 | MPL-2.0 | platform binary of npm: lightningcss; that package's [files](dependency-licenses/npm-lightningcss-1.33.0/) are retained once |
 | npm: lightningcss-win32-x64-msvc | 1.33.0 | MPL-2.0 | platform binary of npm: lightningcss; that package's [files](dependency-licenses/npm-lightningcss-1.33.0/) are retained once |
 | npm: nanoid | 3.3.20 | MIT | [files](dependency-licenses/npm-nanoid-3.3.20/) |
-| npm: napi-windows-process-start-time | 0.1.0 | MIT | none retained: optional build package for win32, not installed where this index was generated |
+| npm: napi-windows-process-start-time | 0.1.0 | MIT | [files](dependency-licenses/npm-napi-windows-process-start-time-0.1.0/) |
 | npm: picocolors | 1.1.1 | ISC | [files](dependency-licenses/npm-picocolors-1.1.1/) |
 | npm: picomatch | 4.0.7 | MIT | [files](dependency-licenses/npm-picomatch-4.0.7/) |
 | npm: playwright | 1.66.1 | Apache-2.0 | [files](dependency-licenses/npm-playwright-1.66.1/) |
