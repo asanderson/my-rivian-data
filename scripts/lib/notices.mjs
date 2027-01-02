@@ -4,13 +4,35 @@
 //
 // `hints` holds the commands that the error messages of one index name:
 // `generate`, `fetch` and `install`.
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
 const REGISTRY = 'registry+https://github.com/rust-lang/crates.io-index';
 const NPM_REGISTRY = 'https://registry.npmjs.org/';
-const NOTICE_FILE = /^(licen[cs]e|copying|copyright|notice|authors|unlicense|patents)/i;
+// A notice file by its name: license texts under the usual names or with a
+// `.LICENSE` suffix, and third-party notice files. Program source is not one,
+// whatever it is called.
+const NOTICE_FILE = /^(licen[cs]e|copying|copyright|notice|authors|unlicense|patents)|\.licen[cs]e$|^third[-_ ]?party([-_ ]?(notices?|licen[cs]es?))?(\.(txt|md|html))?$/i;
+const SOURCE_FILE = /\.(rs|[cm]?[jt]sx?|c|h|cc|cpp|hpp|s|asm|py|go|java|kt|swift|m|sh|ps1|cmake|a|o|so|dll|dylib|lib|map|wasm|node)$/i;
+export const isNoticeFile = name => NOTICE_FILE.test(name) && !SOURCE_FILE.test(name);
+
+/** Records that an npm archive, named by its digest, holds no notice file. */
+const NO_NOTICES = 'NO-NOTICE-FILES.json';
+
+/**
+ * Relative paths of the files under `directory` that `wanted` accepts by name. A
+ * nested `node_modules` holds packages with entries of their own.
+ */
+function filesUnder(directory, wanted = () => true, prefix = '') {
+  return readdirSync(path.join(directory, prefix), { withFileTypes: true }).flatMap(entry => {
+    const relative = path.join(prefix, entry.name);
+    if (entry.isDirectory()) return entry.name === 'node_modules' ? [] : filesUnder(directory, wanted, relative);
+    return entry.isFile() && wanted(entry.name) ? [relative] : [];
+  });
+}
+
+const hasFiles = directory => existsSync(directory) && filesUnder(directory).length > 0;
 
 /** By code units, so that every host and locale writes the same index. */
 const byText = (left, right) => (left < right ? -1 : left > right ? 1 : 0);
@@ -46,20 +68,22 @@ const namedAfter = (name, tool) => name.startsWith(`${tool}-`) || (!tool.startsW
 /**
  * Every package in an npm lock. `binaryOf` names the locked package this one is
  * a platform binary of: that package lists it as optional, and it shares the
- * name prefix, version and declared license. `dev` is the lock's mark for a
- * development dependency, and `platforms` the systems an optional package is
- * limited to.
+ * name prefix, version and declared license, and is itself optional and limited
+ * to some systems or processors. `dev` is the lock's mark for a development
+ * dependency.
  */
 export function lockedNpmPackages(lockText) {
   const packages = Object.entries(JSON.parse(lockText).packages).filter(([location]) => location !== '').map(([location, entry]) => {
     const name = location.slice(location.lastIndexOf('node_modules/') + 'node_modules/'.length);
     if (!entry.resolved?.startsWith(NPM_REGISTRY)) throw new Error(`Unsupported npm source for ${name}.`);
     return { name, version: entry.version, license: entry.license ?? 'Not declared', dev: entry.dev === true,
-      platforms: entry.optional ? entry.os : undefined, optionals: Object.keys(entry.optionalDependencies ?? {}) };
+      resolved: entry.resolved, integrity: entry.integrity,
+      limited: entry.optional === true && (entry.os !== undefined || entry.cpu !== undefined),
+      optionals: Object.keys(entry.optionalDependencies ?? {}) };
   });
-  return packages.map(({ name, version, license, dev, platforms }) => ({ name, version, license, dev, platforms,
-    binaryOf: packages.find(tool => tool.optionals.includes(name) && namedAfter(name, tool.name)
-      && tool.version === version && tool.license === license)?.name,
+  return packages.map(({ name, version, license, dev, resolved, integrity, limited }) => ({ name, version, license, dev, resolved, integrity,
+    binaryOf: limited && packages.find(tool => tool.optionals.includes(name) && namedAfter(name, tool.name)
+      && tool.version === version && tool.license === license)?.name || undefined,
   })).sort(byNameAndVersion);
 }
 
@@ -72,19 +96,22 @@ export function declaredLicense(manifestText) {
 }
 
 /**
- * Retain a crate's published notice files once; returns how many are kept.
- * With `write` false nothing is copied: a package whose notice files are not
- * checked in yet is reported instead.
+ * Retain a package's published notice files once, keeping their relative paths;
+ * returns how many files are kept. An empty directory counts as missing. With
+ * `write` false nothing is copied: a package whose notice files are not checked
+ * in yet is reported instead.
  */
 export function retainNotices(sourceDirectory, destination, write, hints) {
-  if (!existsSync(destination)) {
-    const files = readdirSync(sourceDirectory, { withFileTypes: true }).filter(entry => entry.isFile() && NOTICE_FILE.test(entry.name));
+  if (!hasFiles(destination)) {
+    const files = filesUnder(sourceDirectory, isNoticeFile);
     if (files.length === 0) return 0;
     if (!write) throw new Error(`Notice files for ${path.basename(destination)} are not checked in. Run: ${hints.generate}`);
-    mkdirSync(destination, { recursive: true });
-    for (const file of files) cpSync(path.join(sourceDirectory, file.name), path.join(destination, file.name));
+    for (const file of files) {
+      mkdirSync(path.dirname(path.join(destination, file)), { recursive: true });
+      cpSync(path.join(sourceDirectory, file), path.join(destination, file));
+    }
   }
-  return readdirSync(destination).length;
+  return filesUnder(destination).length;
 }
 
 export function collect({ lockText, registries, licenseRoot, write = true, hints }) {
@@ -97,29 +124,49 @@ export function collect({ lockText, registries, licenseRoot, write = true, hints
   });
 }
 
+const installed = (directory, version) => {
+  const manifest = path.join(directory, 'package.json');
+  return existsSync(manifest) && JSON.parse(readFileSync(manifest, 'utf8')).version === version;
+};
+
+/** The locked packages that need notices and are neither retained nor installed. */
+export function npmPackagesToDownload({ lockText, modules, licenseRoot }) {
+  return lockedNpmPackages(lockText).filter(({ name, version, binaryOf }) => !binaryOf
+    && !hasFiles(path.join(licenseRoot, npmDirectory(name, version))) && !installed(path.join(modules, name), version));
+}
+
 /**
  * The rows for an npm lock. Checking reads only the lock and the retained files,
  * because `node_modules` holds a different platform binary on every host.
  *
- * With `allowAbsent`, an optional development package limited to certain
- * systems may have no retained files when it is not installed; its row carries
- * `absent`, the systems it is for. Every other package needs notices.
+ * Writing reads an installed package or, where `archives` is given, the directory
+ * it returns for a package that is not installed. With `allowNone`, a package
+ * that publishes no notice file is recorded with its lock digest, so that
+ * checking can tell it from one that was never retained; its row has no files.
  */
-export function collectNpm({ lockText, modules, licenseRoot, write = true, allowAbsent = false, hints }) {
-  return lockedNpmPackages(lockText).map(({ name, version, license, dev, platforms, binaryOf }) => {
+export function collectNpm({ lockText, modules, licenseRoot, write = true, archives, allowNone = false, hints }) {
+  return lockedNpmPackages(lockText).map(entry => {
+    const { name, version, license, integrity, binaryOf } = entry;
     const directory = npmDirectory(binaryOf ?? name, version);
     const destination = path.join(licenseRoot, directory);
+    const record = path.join(destination, NO_NOTICES);
     const row = { name, version, license, directory, binaryOf };
-    if (binaryOf || existsSync(destination)) return row;
-    const mayBeAbsent = allowAbsent && dev && platforms !== undefined;
-    const source = path.join(modules, name), manifest = path.join(source, 'package.json');
-    if (mayBeAbsent && (!write || !existsSync(manifest))) return { ...row, absent: platforms };
+    if (binaryOf) return row;
+    if (allowNone && existsSync(record)) {
+      if (JSON.parse(readFileSync(record, 'utf8')).integrity === integrity) return { ...row, files: 0 };
+    } else if (hasFiles(destination)) return row;
     if (!write) throw new Error(`Notice files for ${directory} are not checked in. Run: ${hints.generate}`);
-    if (!existsSync(manifest) || JSON.parse(readFileSync(manifest, 'utf8')).version !== version) {
-      throw new Error(`npm package ${name} ${version} is not installed. Run: ${hints.install}`);
+    let source = path.join(modules, name);
+    if (!installed(source, version)) {
+      if (!archives) throw new Error(`npm package ${name} ${version} is not installed. Run: ${hints.install}`);
+      source = archives(entry);
     }
-    if (retainNotices(source, destination, write, hints) === 0) throw new Error(`npm package ${name} ${version} publishes no notice file. Decide how to list it.`);
-    return row;
+    rmSync(record, { force: true });
+    if (retainNotices(source, destination, write, hints) > 0) return row;
+    if (!allowNone) throw new Error(`npm package ${name} ${version} publishes no notice file. Decide how to list it.`);
+    mkdirSync(destination, { recursive: true });
+    writeFileSync(record, `${JSON.stringify({ package: `${name}@${version}`, integrity }, null, 2)}\n`);
+    return { ...row, files: 0 };
   });
 }
 

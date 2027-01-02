@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { collect, collectNpm, declaredLicense, lockedNpmPackages, lockedRegistryPackages, registrySourceDirectories } from '../lib/notices.mjs';
+import { checkOrWrite, collect, collectNpm, declaredLicense, isNoticeFile, lockedNpmPackages, lockedRegistryPackages, npmPackagesToDownload, registrySourceDirectories, retainNotices } from '../lib/notices.mjs';
+import { unpackNpmArchive } from '../lib/npm-archive.mjs';
+import { createHash } from 'node:crypto';
+import { gzipSync } from 'node:zlib';
 import { ANDROID_HINTS, noticesIndex } from '../lib/android-notices.mjs';
 import { collectRustLibrary, desktopIndex } from '../lib/desktop-notices.mjs';
 import { root } from '../lib/process.mjs';
@@ -165,36 +168,134 @@ const withFixture = body => {
 test('a tool also owns the platform packages in the scope that carries its name', () => {
   const entry = { version: '1.2.3', license: 'MIT' };
   const binaryOf = (toolName, platform, override = {}) => lockedNpmPackages(npmLock({
-    [toolName]: { ...entry, optionalDependencies: { [platform]: '1.2.3' } }, [platform]: { ...entry, optional: true, ...override } }))
+    [toolName]: { ...entry, optionalDependencies: { [platform]: '1.2.3' } }, [platform]: { ...entry, optional: true, os: ['linux'], ...override } }))
     .find(row => row.name === platform).binaryOf;
   assert.equal(binaryOf('rolldown', '@rolldown/binding-linux-x64-gnu'), 'rolldown');
   assert.equal(binaryOf('typescript', '@typescript/typescript-linux-x64'), 'typescript');
   assert.equal(binaryOf('rolldown', '@other/rolldown-linux'), undefined);
   assert.equal(binaryOf('rolldown', '@rolldown/binding-linux-x64-gnu', { version: '1.2.4' }), undefined);
   assert.equal(binaryOf('rolldown', '@rolldown/binding-linux-x64-gnu', { license: 'ISC' }), undefined);
+  // A processor limit counts as much as a system one.
+  assert.equal(binaryOf('rolldown', '@rolldown/binding-wasm32-wasi', { os: undefined, cpu: ['wasm32'] }), 'rolldown');
+  // A package that is not optional, or not limited to any system or processor, is no binary.
+  assert.equal(binaryOf('vite', '@vite/some-plugin', { os: undefined, optional: undefined }), undefined);
+  assert.equal(binaryOf('vite', 'vite-plugin-unrelated', { os: undefined }), undefined);
+  assert.equal(binaryOf('types', '@types/node', { os: undefined }), undefined);
+  assert.equal(binaryOf('vite', 'vite-linux', { optional: undefined }), undefined);
   // A scoped tool owns only names that begin with its own.
   assert.equal(binaryOf('@example/tool', '@example/other'), undefined);
 });
 
-test('only an absent optional build package for named platforms may be listed without notices', () => {
+test('notice files are recognised by name, and source files are not', () => {
+  for (const name of ['LICENSE', 'license.md', 'LICENCE-MIT', 'COPYING', 'Copyright.txt', 'NOTICE.txt', 'AUTHORS', 'PATENTS', 'UNLICENSE',
+    'ThirdPartyNotices.txt', 'THIRD-PARTY-LICENSE', 'THIRD_PARTY', 'THIRDPARTYNOTICES', 'third-party-licenses.md', 'expect.js.LICENSE', 'webp_codec.LICENSE']) {
+    assert.ok(isNoticeFile(name), name);
+  }
+  for (const name of ['README.md', 'package.json', 'index.js', 'license.rs', 'licenses.ts', 'notice.c', 'authors.py', 'copyright.h',
+    'third_party.rs', 'third_party_test.sh', 'v3_usernotice.c', 'libwinapi_oemlicense.a', 'gen_MemoryAttribution.rs']) {
+    assert.ok(!isNoticeFile(name), name);
+  }
+});
+
+test('nested notice files keep their paths, and a nested node_modules is left out', () => {
   withFixture((work, put) => {
-    const options = { modules: path.join(work, 'node_modules'), licenseRoot: path.join(work, 'licenses'), hints, allowAbsent: true };
-    const only = entry => npmLock({ a: { version: '1.0.0', license: 'MIT', ...entry } });
-    const absent = { dev: true, optional: true, os: ['darwin'] };
-    for (const write of [true, false]) {
-      assert.deepEqual(collectNpm({ ...options, lockText: only(absent), write })[0].absent, ['darwin']);
+    for (const file of ['src/LICENSE', 'src/vendor/rpc/License.txt', 'src/lib/a.js', 'src/node_modules/dep/LICENSE', 'src/vendor/node_modules/dep/LICENSE']) put(file, `${file}\n`);
+    const destination = path.join(work, 'kept');
+    assert.equal(retainNotices(path.join(work, 'src'), destination, true, hints), 2);
+    assert.deepEqual(readdirSync(destination, { recursive: true }).map(name => name.replaceAll('\\', '/')).sort(), ['LICENSE', 'vendor', 'vendor/rpc', 'vendor/rpc/License.txt']);
+    assert.equal(readFileSync(path.join(destination, 'vendor/rpc/License.txt'), 'utf8'), 'src/vendor/rpc/License.txt\n');
+  });
+});
+
+test('an empty or missing notice directory fails the check', () => {
+  withFixture((work, put) => {
+    put('src/LICENSE', 'synthetic\n');
+    const source = path.join(work, 'src'), destination = path.join(work, 'licenses/a-1.0.0');
+    mkdirSync(path.join(destination, 'vendor'), { recursive: true });
+    assert.throws(() => retainNotices(source, destination, false, hints), /a-1\.0\.0 are not checked in/);
+    assert.equal(retainNotices(source, destination, true, hints), 1);
+    mkdirSync(path.join(work, 'licenses/npm-a-1.0.0'));
+    const lockText = npmLock({ a: { version: '1.0.0', license: 'MIT' } });
+    assert.throws(() => collectNpm({ lockText, modules: work, licenseRoot: path.join(work, 'licenses'), write: false, hints }), /npm-a-1\.0\.0 are not checked in/);
+  });
+});
+
+test('checking a stale index fails and leaves it untouched', () => {
+  withFixture((work, put) => {
+    put('INDEX.md', 'old\n');
+    const target = path.join(work, 'INDEX.md'), options = { target, index: 'new\n', hints };
+    assert.throws(() => checkOrWrite({ ...options, check: true }), /INDEX\.md is out of date\. Run: node scripts\/android-notices\.mjs/);
+    assert.equal(readFileSync(target, 'utf8'), 'old\n');
+    checkOrWrite({ ...options, check: false });
+    assert.equal(readFileSync(target, 'utf8'), 'new\n');
+    checkOrWrite({ ...options, check: true });
+    assert.throws(() => checkOrWrite({ ...options, target: path.join(work, 'absent.md'), check: true }), /out of date/);
+  });
+});
+
+/** A gzipped tar like the ones npm publishes. */
+function archive(entries) {
+  const blocks = [];
+  for (const [name, content, type = '0'] of entries) {
+    const header = Buffer.alloc(512), body = Buffer.from(content);
+    header.write(name, 0, 100);
+    header.write(`${body.length.toString(8).padStart(11, '0')}\0`, 124);
+    header.write(type, 156);
+    header.write('ustar\0', 257);
+    blocks.push(header, body, Buffer.alloc((512 - body.length % 512) % 512));
+  }
+  return gzipSync(Buffer.concat([...blocks, Buffer.alloc(1024)]));
+}
+const integrityOf = bytes => `sha512-${createHash('sha512').update(bytes).digest('base64')}`;
+const serving = bytes => async () => new Response(bytes);
+
+test('a package that is not installed is read from the archive the lock names, after its digest', async () => {
+  const work = mkdtempSync(path.join(os.tmpdir(), 'my-rivian-data-notices-test-'));
+  try {
+    const long = `package/${'d'.repeat(120)}/LICENSE`;
+    const bytes = archive([
+      ['package/LICENSE', 'synthetic license\n'], ['package/package.json', '{}'], ['package/vendor/x/NOTICE', 'nested\n'],
+      ['package/node_modules/y/LICENSE', 'another package\n'], ['package/../LICENSE', 'escapes\n'],
+      ['package/LICENSE-link', '', '2'], ['././@LongLink', `${long}\0`, 'L'], ['package/truncated', 'long name\n'],
+    ]);
+    const entry = { name: 'a', version: '1.0.0', resolved: 'https://registry.npmjs.org/a/-/a-1.0.0.tgz', integrity: integrityOf(bytes) };
+    const destination = path.join(work, 'unpacked');
+    await unpackNpmArchive(entry, destination, { fetch: serving(bytes) });
+    const files = readdirSync(destination, { recursive: true, withFileTypes: true }).filter(item => item.isFile())
+      .map(item => path.relative(destination, path.join(item.parentPath, item.name)).replaceAll('\\', '/')).sort();
+    assert.deepEqual(files, ['LICENSE', `${'d'.repeat(120)}/LICENSE`, 'vendor/x/NOTICE']);
+    assert.ok(!existsSync(path.join(work, 'LICENSE')));
+
+    const refused = path.join(work, 'refused');
+    await assert.rejects(unpackNpmArchive({ ...entry, integrity: integrityOf(Buffer.from('other')) }, refused, { fetch: serving(bytes) }), /a 1\.0\.0.*does not match the lock's integrity/);
+    await assert.rejects(unpackNpmArchive({ ...entry, integrity: undefined }, refused, { fetch: serving(bytes) }), /a 1\.0\.0 has no sha512 digest/);
+    for (const resolved of ['http://registry.npmjs.org/a.tgz', 'https://example.test/a.tgz', 'https://registry.npmjs.org.example.test/a.tgz']) {
+      await assert.rejects(unpackNpmArchive({ ...entry, resolved }, refused, { fetch: () => assert.fail('fetched') }), /only https:\/\/registry\.npmjs\.org\//);
     }
-    for (const entry of [{ ...absent, optional: false }, { ...absent, os: undefined }, { ...absent, dev: false }]) {
-      assert.throws(() => collectNpm({ ...options, lockText: only(entry), write: false }), /a-1\.0\.0 are not checked in/);
-    }
-    // Where it is installed, its notices are retained and the row follows them on every host.
-    put('node_modules/a/package.json', '{"version":"0.9.0"}');
-    assert.throws(() => collectNpm({ ...options, lockText: only(absent) }), /a 1\.0\.0 is not installed/);
-    put('node_modules/a/package.json', '{"version":"1.0.0"}');
-    put('node_modules/a/LICENSE', 'synthetic\n');
-    assert.equal(collectNpm({ ...options, lockText: only(absent) })[0].absent, undefined);
-    rmSync(options.modules, { recursive: true });
-    assert.equal(collectNpm({ ...options, lockText: only(absent), write: false })[0].absent, undefined);
+    await assert.rejects(unpackNpmArchive(entry, refused, { fetch: serving(bytes), maxBytes: 16 }), /a 1\.0\.0.*larger than/);
+    await assert.rejects(unpackNpmArchive(entry, refused, { fetch: async () => new Response('no', { status: 404 }) }), /a 1\.0\.0.*404/);
+    assert.ok(!existsSync(refused));
+  } finally { rmSync(work, { recursive: true, force: true }); }
+});
+
+test('an absent package is retained from its archive, and one that publishes nothing is recorded as such', () => {
+  withFixture((work, put) => {
+    const licenseRoot = path.join(work, 'licenses'), modules = path.join(work, 'node_modules');
+    const lockText = npmLock({ mac: { version: '1.0.0', license: 'MIT', optional: true, os: ['darwin'], integrity: 'sha512-one' },
+      bare: { version: '1.0.0', license: 'MIT', integrity: 'sha512-two' } });
+    assert.deepEqual(npmPackagesToDownload({ lockText, modules, licenseRoot }).map(row => [row.name, row.integrity]), [['bare', 'sha512-two'], ['mac', 'sha512-one']]);
+    put('unpacked/mac/LICENSE', 'synthetic\n');
+    mkdirSync(path.join(work, 'unpacked/bare'), { recursive: true });
+    const options = { lockText, modules, licenseRoot, hints, allowNone: true };
+    assert.throws(() => collectNpm({ ...options, write: false }), /npm-bare-1\.0\.0 are not checked in/);
+    const rows = collectNpm({ ...options, archives: row => path.join(work, 'unpacked', row.name) });
+    assert.deepEqual(rows.map(row => [row.name, row.files]), [['bare', 0], ['mac', undefined]]);
+    assert.equal(readFileSync(path.join(licenseRoot, 'npm-mac-1.0.0/LICENSE'), 'utf8'), 'synthetic\n');
+    // Checking reads neither node_modules nor an archive.
+    assert.deepEqual(collectNpm({ ...options, write: false, archives: () => assert.fail('downloaded') }), rows);
+    assert.deepEqual(npmPackagesToDownload({ lockText, modules, licenseRoot }), []);
+    // The record speaks for one archive only.
+    assert.throws(() => collectNpm({ ...options, write: false, lockText: lockText.replace('sha512-two', 'sha512-new') }), /npm-bare-1\.0\.0 are not checked in/);
   });
 });
 
@@ -230,9 +331,12 @@ test('the desktop index is checked from the locks, registry sources and retained
       tool: { ...dev, optionalDependencies: { '@tool/linux': '1.2.3' } },
       '@tool/linux': { ...dev, optional: true, os: ['linux'] },
       mac: { ...dev, optional: true, os: ['darwin'] },
+      quiet: { ...dev, integrity: 'sha512-q' },
     }));
     put('docs/dependency-licenses/npm-runtime-2.0.0/LICENSE', 'synthetic\n');
     put('docs/dependency-licenses/npm-tool-1.2.3/LICENSE', 'synthetic\n');
+    put('docs/dependency-licenses/npm-mac-1.2.3/LICENSE', 'synthetic\n');
+    put('docs/dependency-licenses/npm-quiet-1.2.3/NO-NOTICE-FILES.json', '{"integrity":"sha512-q"}\n');
     const generate = () => desktopIndex({ projectRoot: work, registries: [registry], write: false });
     const index = generate();
     for (const row of [
@@ -240,11 +344,12 @@ test('the desktop index is checked from the locks, registry sources and retained
       '| bare | 1.0.0 | ISC | none published in the archive |',
       '| jni | 1.0.0 | Apache-2.0 | [files](dependency-licenses/jni-1.0.0/) (upstream/owning-project license with pinned provenance) |',
       "| npm: @tool/linux | 1.2.3 | MIT | platform binary of npm: tool; that package's [files](dependency-licenses/npm-tool-1.2.3/) are retained once |",
-      '| npm: mac | 1.2.3 | MIT | none retained: optional build package for darwin, not installed where this index was generated |',
+      '| npm: mac | 1.2.3 | MIT | [files](dependency-licenses/npm-mac-1.2.3/) |',
+      '| npm: quiet | 1.2.3 | MIT | none published in the archive |',
       '| npm: runtime | 2.0.0 | MIT | [files](dependency-licenses/npm-runtime-2.0.0/) |',
       '| Rust standard library | 1.2.3 | Apache-2.0 OR MIT, with the exceptions its notices list | [files](dependency-licenses/rust-1.2.3/) |',
     ]) assert.ok(index.includes(`\n${row}\n`), row);
-    assert.equal(index.match(/^\| (?!Component|---)/gm).length, 8);
+    assert.equal(index.match(/^\| (?!Component|---)/gm).length, 9);
     assert.ok(!index.includes('\r'));
     assert.match(index, /\n## API research attribution\n/);
     // Another platform package, or any node_modules at all, changes nothing.
@@ -265,16 +370,16 @@ test('the checked-in desktop index lists every package in both desktop locks and
   for (const row of crates) assert.ok(index.includes(`\n| ${row.name} | ${row.version} | `), row.name);
   assert.ok(index.includes(`\n| Rust standard library | ${toolchain} | `));
   assert.equal(index.match(/^\| (?!Component|---)/gm).length, crates.length + packages.length + 1);
-  // The header's claims: runtime packages have notices, and only build packages go without.
+  // The header's claims: runtime packages have notices.
   const lines = index.split('\n');
   for (const row of packages) {
     const line = lines.find(text => text.startsWith(`| npm: ${row.name} | ${row.version} | ${row.license} | `));
     assert.ok(line, row.name);
     if (!row.dev) assert.ok(line.includes('[files]'), row.name);
-    if (line.includes('none retained')) assert.ok(row.dev && row.platforms, row.name);
   }
   for (const [, directory] of index.matchAll(/\]\(dependency-licenses\/([^)]+)\/\)/g)) {
-    assert.ok(readdirSync(path.join(root, 'docs/dependency-licenses', directory)).length > 0, directory);
+    const entries = readdirSync(path.join(root, 'docs/dependency-licenses', directory), { recursive: true, withFileTypes: true });
+    assert.ok(entries.some(entry => entry.isFile()), directory);
   }
   const header = index.slice(0, index.indexOf('\n| ')).replace(/\s+/g, ' ');
   assert.match(header, /every registry package in `Cargo\.lock`/);

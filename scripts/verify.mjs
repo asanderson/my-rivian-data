@@ -14,7 +14,8 @@ main(() => {
   if (deliveryTests.length === 0) throw new Error('Delivery regression tests are missing.');
   run(process.execPath, ['--test', ...deliveryTests]);
   // The notices check reads every locked package's published manifest, and a
-  // build downloads only the packages of its own platform.
+  // build downloads only the packages of its own platform. This fetches the
+  // crates of every platform, about 70 MB, once per machine.
   run('cargo', ['fetch', '--locked']);
   run(process.execPath, ['scripts/notices.mjs', '--check']);
   run(process.execPath, ['scripts/check-parity.mjs']);

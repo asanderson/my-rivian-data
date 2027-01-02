@@ -53,24 +53,30 @@ const header = rust => [
   'Notice files are retained under `dependency-licenses/`. Those of packages are',
   'verbatim copies from the published package or, where `UPSTREAM-SOURCE.json`',
   'beside them says so, from the upstream source it names. For a package version',
-  'with no directory yet, the generator copies the license, copyright, notice,',
-  'authors and patent files at the top level of the published package. It leaves an',
-  'existing directory as it is, so one made earlier may also hold files from',
-  'subdirectories, or not every top-level file. A Rust package marked as publishing',
-  'none has no such file at the top level of its archive. The Rust library\'s',
+  'with no directory yet, the generator copies the files of the published package,',
+  'at any depth outside a nested `node_modules`, whose names begin with license,',
+  'licence, copying, copyright, notice, authors, unlicense or patents or end in',
+  '`.LICENSE`, and third-party notice files such as `ThirdPartyNotices.txt` and',
+  '`THIRD-PARTY-LICENSE`. Nested files keep their paths, and a file named like',
+  'program source is not taken for a notice. An npm package that is not installed',
+  'where the generator runs is downloaded from the address in',
+  '`ui/package-lock.json` and checked against the lock\'s integrity digest before it',
+  'is unpacked. A directory that already holds files is left as it is. Directories',
+  'made before these rules may therefore hold less, for example only files from the',
+  'top level, or no third-party notice or UNLICENSE file that the package',
+  'publishes. A package marked as publishing none has no file that these rules',
+  'take. The Rust library\'s',
   `\`${RUST_NOTICES}\` is a verbatim copy from the installed toolchain, retained in`,
   `\`dependency-licenses/${rust.directory}/\`.`, '',
   'A platform binary of an npm tool is a package that the tool lists as optional,',
   "that is named after it (the tool's name and a hyphen, or the npm scope that",
-  "carries the tool's name) and that has the same version and declared license.",
-  "The binary's row links the tool's files, and the generator retains none for the",
-  'binary itself. A row',
-  'marked `none retained` is an optional build package for particular systems that',
-  'was not installed where this index was generated: no file of it is retained,',
-  'and this does not say that it publishes none.', '',
+  "carries the tool's name), that has the same version and declared license, and",
+  'that the lock marks optional and limits to some systems or processors. The',
+  "binary's row links the tool's files, and the generator retains none for the",
+  'binary itself.', '',
   'The npm packages that the lock does not mark as development dependencies are the',
   "interface's runtime dependencies, which are bundled into the page the app",
-  'ships; notices are retained for each of them. The npm build packages are not',
+  'ships. The npm build packages are not',
   'distributed as dependency binaries in the desktop payload; their retained',
   'notices are for source-build attribution. `scripts/package.mjs` puts SBOMs',
   'beside the desktop packages it builds, which record the Cargo archive digests',
@@ -112,14 +118,14 @@ const ATTRIBUTION = [
 ];
 
 /** The index that the project's locks call for. */
-export function desktopIndex({ projectRoot, registries, write = true, sysroot }) {
+export function desktopIndex({ projectRoot, registries, write = true, sysroot, archives }) {
   const read = file => readFileSync(path.join(projectRoot, file), 'utf8');
   const licenseRoot = path.join(projectRoot, 'docs/dependency-licenses');
   const hints = DESKTOP_HINTS;
   const crates = collect({ lockText: read('Cargo.lock'), registries, licenseRoot, write, hints });
   const packages = collectNpm({
     lockText: read('ui/package-lock.json'), modules: path.join(projectRoot, 'ui/node_modules'),
-    licenseRoot, write, allowAbsent: true, hints,
+    licenseRoot, write, archives, allowNone: true, hints,
   });
   const rust = collectRustLibrary({ toolchain: pinnedToolchain(projectRoot), licenseRoot, write, sysroot });
 
@@ -130,7 +136,7 @@ export function desktopIndex({ projectRoot, registries, write = true, sysroot })
     return `${filesLink(directory)}${upstream ? ' (upstream/owning-project license with pinned provenance)' : ''}`;
   };
   const npmNotices = row => {
-    if (row.absent) return `none retained: optional build package for ${row.absent.join(', ')}, not installed where this index was generated`;
+    if (row.files === 0) return 'none published in the archive';
     return row.binaryOf ? platformBinaryCell(row) : filesLink(row.directory);
   };
   return [
