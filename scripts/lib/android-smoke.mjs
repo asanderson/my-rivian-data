@@ -114,7 +114,7 @@ export function visibleText(nodes, limit = 80, length = 120) {
   return [...new Set(nodes.flatMap(labels).filter(Boolean))].slice(0, limit).map(text => text.slice(0, length));
 }
 
-/** Output of: dumpsys package ID. Flags and requested permissions of that one package. */
+/** Output of: dumpsys package ID. Version, flags and requested permissions of that one package. */
 export function packageFacts(output, id) {
   const lines = output.split(/\r?\n/);
   const start = lines.findIndex(line => line.startsWith(`  Package [${id}]`));
@@ -130,7 +130,32 @@ export function packageFacts(output, id) {
     if (!name) break;
     permissions.push(name);
   }
-  return { flags, permissions };
+  const field = (name, value) => section.map(line => line.match(new RegExp(`^\\s*${name}=(${value})(?:\\s|$)`))?.[1]).find(Boolean);
+  return { versionName: field('versionName', '\\S+'), versionCode: field('versionCode', '\\d+'), flags, permissions };
+}
+
+/** The installed package must carry the version of this source, in both of its forms. */
+export function requireVersion(facts, { version, versionCode }) {
+  if (facts.versionName !== version || facts.versionCode !== String(versionCode)) {
+    throw new Error(`The installed package is version ${facts.versionName ?? '(none)'} with code ${facts.versionCode ?? '(none)'}; this source is ${version} with code ${versionCode}.`);
+  }
+}
+
+/**
+ * What a failed run may collect. A device this script did not start can be someone's
+ * own, and an app already on it can be signed in: nothing is read there until this run
+ * has installed the app itself, and then only what concerns the app.
+ */
+export function collectable({ startedEmulator, installed }) {
+  return startedEmulator ? 'everything' : installed ? 'app' : 'nothing';
+}
+
+/** The log lines that the app's own processes wrote, and those that name the app. */
+export function appLog(output, id) {
+  const lines = output.split(/\r?\n/);
+  const own = new Set(lines.map(line => line.match(/ Start proc (\d+):([\w.]+)(?::\w+)?\//)).filter(match => match?.[2] === id).map(match => match[1]));
+  const names = new RegExp(`${id.replaceAll('.', '\\.')}(?!\\w)`);
+  return lines.filter(line => own.has(line.match(/^\S+ \S+ +(\d+) /)?.[1]) || names.test(line));
 }
 
 /** Output of: dumpsys webviewupdate */

@@ -2,13 +2,21 @@ import { spawn, spawnSync } from 'node:child_process';
 import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, statfsSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { acceptedRevisions, centreOf, containsText, describePlace, findApk, focusedWindow, hasText, homeActivity, MINIMUM_WEBVIEW, packageFacts, parseBadging, parseScreen, placeOf, readsAcross, relevantLog,
-  SAMPLE_VEHICLE, sampleShown, sampleText, SIGN_IN, smokeOptions, visibleText, webViewProvider } from './lib/android-smoke.mjs';
+import { acceptedRevisions, appLog, centreOf, collectable, containsText, describePlace, findApk, focusedWindow, hasText, homeActivity, MINIMUM_WEBVIEW, packageFacts, parseBadging, parseScreen, placeOf, readsAcross, relevantLog,
+  requireVersion, SAMPLE_VEHICLE, sampleShown, sampleText, SIGN_IN, smokeOptions, visibleText, webViewProvider } from './lib/android-smoke.mjs';
+import { androidVersionCode, readSharedVersion } from './lib/app-version.mjs';
 import { main, root, run } from './lib/process.mjs';
 
-// Installs the built APK on an emulator and checks what can be observed without an
-// account. It never signs in and types nothing, so neither the log of a run nor its
-// diagnostics can hold account data. It proves nothing about a real account or vehicle.
+// Installs the built APK and checks what can be observed without an account. It never
+// signs in and types nothing. It proves nothing about a real account or vehicle.
+//
+// What a failed run collects depends on the device:
+// - an emulator this run started: the screen, the whole device log and system state;
+// - any other device, once this run has installed the app there: the screen only while
+//   the app alone is on it, the log lines of and about the app, and its package record.
+//   No screenshot, since that would also show the status bar and notifications;
+// - any other device before that: only the failure itself. An app that is already
+//   installed may be signed in, and the screen and log belong to the device's owner.
 //
 //   node scripts/android-smoke.mjs --start-emulator   create, start and stop a headless emulator
 //   node scripts/android-smoke.mjs                    use the one running emulator or attached device
@@ -38,6 +46,7 @@ const FATAL = ['This device needs a newer system WebView.', 'We could not open y
 let serial; // Set when this script starts the emulator; otherwise adb picks the only device.
 let id = '';
 let lastScreen = '';
+let installed = false; // This run put the app on the device.
 let current = 'start';
 let emulator;
 const passed = [];
@@ -107,7 +116,9 @@ function appScreen() {
   const notice = visibleText(nodes).find(text => /isn.t responding/.test(text));
   const wait = placeOf(nodes, 'Wait');
   if (notice && !notice.includes('My Rivian Data') && wait) { console.log(`  system notice: ${notice}`); press(wait, 'Wait'); }
-  throw new Error(`The app is not in front. On screen: ${visibleText(nodes, 5).join(' | ') || '(no text)'}`);
+  // Another app's text may be private on a device that is not this run's own.
+  const other = emulator ? visibleText(nodes, 5).join(' | ') || '(no text)' : [...new Set(nodes.map(node => node.package))].join(', ');
+  throw new Error(`The app is not in front. On screen: ${other}`);
 }
 
 /** Drag the page by about a third of the window, slowly, so that two views overlap. */
@@ -211,6 +222,9 @@ const findHome = () => homeActivity(shell(`cmd package resolve-activity --brief 
 const inFront = () => focusedWindow(shell('dumpsys window'));
 const setupFlags = () => `user_setup_complete=${shell('settings get secure user_setup_complete').trim()} device_provisioned=${shell('settings get global device_provisioned').trim()}`;
 
+/** Window titles can be private too; on a device not started here, only the app's and the home screen's are shown. */
+const windowName = (front, home) => !front ? '(no window)' : emulator || [id, home].includes(front.package) ? front.title : 'another app';
+
 /**
  * Back can only leave the app if a home screen is behind it. A new emulator is still
  * running its own setup when it reports that it has started, and an app opened before
@@ -227,7 +241,7 @@ async function showHomeScreen() {
   const { home, front } = await until('the home screen in front', () => {
     const home = findHome();
     const front = inFront();
-    const now = `home activity ${home.component}; in front: ${front?.title ?? '(no window)'}`;
+    const now = `home activity ${home.component}; in front: ${windowName(front, home.package)}`;
     if (now !== seen) console.log(`  ${now}`);
     seen = now;
     if (home.standIn) throw new Error(`The device is still setting up: ${now}`);
@@ -326,30 +340,41 @@ function diagnose(error, directory) {
     const output = save('emulator.log', () => readFileSync(emulator.log, 'utf8'));
     console.error(`\nLast lines of the emulator's own output:\n${output.trimEnd().split('\n').slice(-20).join('\n')}`);
   }
+  const scope = collectable({ startedEmulator: !!emulator, installed });
+  if (scope === 'nothing') {
+    console.error('\nNothing was read from the device: this run did not start it and had not installed the app, so its screen and log are not this test\'s to collect.');
+    return;
+  }
   // Without a device there is nothing more to read.
   try { device(['get-state'], { seconds: 15 }); } catch (problem) { console.error(`\nNo device to read: ${problem.message}`); return; }
-  save('screen.png', () => device(['exec-out', 'screencap', '-p'], { encoding: 'buffer' }));
-  save('last-screen-during-step.xml', () => lastScreen || 'No screen was read.\n');
+  const all = scope === 'everything';
+  const ownScreen = xml => {
+    if (!all && parseScreen(xml).some(node => node.package !== id)) throw new Error('Something other than the app is on screen.');
+    return xml;
+  };
+  if (all) save('screen.png', () => device(['exec-out', 'screencap', '-p'], { encoding: 'buffer' }));
+  save('last-screen-during-step.xml', () => lastScreen ? ownScreen(lastScreen) : 'No screen was read.\n');
   let nodes;
-  save('screen.xml', () => { nodes = screen(); return lastScreen; });
-  if (!nodes && lastScreen) nodes = parseScreen(lastScreen);
-  console.error(`\nOn screen:\n${nodes ? visibleText(nodes).map(text => `  ${text}`).join('\n') || '  (no text)' : '  (no screen could be read)'}`);
-  const log = save('logcat.txt', () => device(['logcat', '-d', '-v', 'threadtime'], { seconds: 120 }));
-  if (id) {
-    save('package.txt', () => shell(`dumpsys package ${id}`));
-    console.error(`\nLast device log lines about the app:\n${relevantLog(log, id).join('\n') || '(none)'}`);
+  save('screen.xml', () => { screen(); const xml = ownScreen(lastScreen); nodes = parseScreen(xml); return xml; });
+  console.error(`\nOn screen:\n${nodes ? visibleText(nodes).map(text => `  ${text}`).join('\n') || '  (no text)' : '  (not available; see screen.xml)'}`);
+  const log = save('logcat.txt', () => {
+    const output = device(['logcat', '-d', '-v', 'threadtime'], { seconds: 120 });
+    return all ? output : appLog(output, id).join('\n');
+  });
+  save('package.txt', () => shell(`dumpsys package ${id}`));
+  console.error(`\nLast device log lines about the app:\n${relevantLog(log, id).join('\n') || '(none)'}`);
+  if (all) {
+    save('activities.txt', () => shell('dumpsys activity activities'));
+    save('window-focus.txt', () => shell('dumpsys window').split('\n').filter(line => /focus/i.test(line)).join('\n'));
   }
-  save('activities.txt', () => shell('dumpsys activity activities'));
-  save('window-focus.txt', () => shell('dumpsys window').split('\n').filter(line => /focus/i.test(line)).join('\n'));
-  console.error(`\n${save('setup.txt', () => `Setup: ${setupFlags()}\nHome activity: ${shell(`cmd package resolve-activity --brief ${HOME} 2>&1; true`).trim()}\nIn front: ${inFront()?.title ?? '(no window)'}`)}`);
+  console.error(`\n${save('setup.txt', () => `Setup: ${setupFlags()}\nHome activity: ${shell(`cmd package resolve-activity --brief ${HOME} 2>&1; true`).trim()}\nIn front: ${windowName(inFront())}`)}`);
   console.error(`\n${save('webview.txt', () => shell('dumpsys webviewupdate').trim())}`);
   console.error(`\nDiagnostics written to ${directory}`);
 }
 
 async function smoke(apk) {
-  const text = file => readFileSync(path.join(root, file), 'utf8');
-  const version = text('Cargo.toml').match(/\[workspace\.package\][\s\S]*?version = "([^"]+)"/u)?.[1];
-  if (!version) throw new Error('Cannot read the workspace version in Cargo.toml.');
+  const version = readSharedVersion(root);
+  const versionCode = androidVersionCode(version);
   const revisions = acceptedRevisions(run('git', ['rev-parse', 'HEAD'], { capture: true }), run('git', ['status', '--porcelain', '--untracked-files=no'], { capture: true }));
   let onEmulator = false;
 
@@ -372,8 +397,12 @@ async function smoke(apk) {
       device(['uninstall', id], { say: true });
     }
     device(['install', apk], { seconds: 300, say: true });
-    const { flags, permissions } = packageFacts(shell(`dumpsys package ${id}`), id);
+    installed = true;
+    const facts = packageFacts(shell(`dumpsys package ${id}`), id);
+    const { flags, permissions } = facts;
+    console.log(`  version: ${facts.versionName}, code ${facts.versionCode}; expected: ${version}, code ${versionCode}`);
     console.log(`  flags: ${flags.join(' ')}\n  requested permissions: ${permissions.join(' ')}`);
+    requireVersion(facts, { version, versionCode });
     if (flags.includes('DEBUGGABLE')) throw new Error('The installed package is debuggable.');
     if (flags.includes('ALLOW_BACKUP')) throw new Error('The installed package allows backup.');
     const android = permissions.filter(name => name.startsWith('android.permission.'));
@@ -381,7 +410,7 @@ async function smoke(apk) {
     const runAs = shell(`run-as ${id} id 2>&1; true`).trim();
     console.log(`  ${runAs}`);
     if (runAs.includes('uid=') || !/^run-as: .*not debuggable/m.test(runAs)) throw new Error(`run-as was not refused as for a package that is not debuggable: ${runAs || '(no answer)'}`);
-  }, 'install, not debuggable, no backup, INTERNET as the only Android permission');
+  }, 'the installed package has the source version and its version code, is not debuggable, no backup, INTERNET as the only Android permission');
 
   await step('show the home screen', showHomeScreen);
 
@@ -409,7 +438,7 @@ async function smoke(apk) {
     await tap(ABOUT, { toward: 'down' });
     await look(`version ${version} and source revision ${revisions.join(' or ')}`,
       nodes => revisions.some(revision => readsAcross(nodes, `My Rivian Data ${version} · source revision ${revision} ·`)), { toward: 'down', refuse: ['App information'] });
-  }, 'version and source revision');
+  }, 'the About panel shows the source version and the built revision');
 
   if (onEmulator) {
     await step('show a native refusal', async () => {
@@ -476,8 +505,8 @@ async function smoke(apk) {
     shell('input keyevent KEYCODE_BACK', { say: true });
     const other = await until('another app in front', () => {
       const front = inFront();
-      if (!front?.package || front.package === id) throw new Error(`In front: ${front?.title ?? '(no window)'}`);
-      return screen().every(node => node.package !== id) && front.title;
+      if (!front?.package || front.package === id) throw new Error(`In front: ${windowName(front)}`);
+      return screen().every(node => node.package !== id) && windowName(front, findHome().package);
     }, 60);
     console.log(`  in front after Back: ${other}`);
     expectSameProcess(pid, 'after Back');

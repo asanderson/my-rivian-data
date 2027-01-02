@@ -4,8 +4,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { acceptedRevisions, centreOf, containsText, describePlace, findApk, focusedWindow, hasText, homeActivity, packageFacts, parseBadging, parseScreen, placeOf, readsAcross, relevantLog,
-  sampleShown, sampleText, SIGN_IN, smokeOptions, visibleText, webViewProvider } from '../lib/android-smoke.mjs';
+import { acceptedRevisions, appLog, centreOf, collectable, containsText, describePlace, findApk, focusedWindow, hasText, homeActivity, packageFacts, parseBadging, parseScreen, placeOf, readsAcross, relevantLog,
+  requireVersion, sampleShown, sampleText, SIGN_IN, smokeOptions, visibleText, webViewProvider } from '../lib/android-smoke.mjs';
 import { root } from '../lib/process.mjs';
 
 // The first CI run (API 35 emulator, 2027-01-02) printed parts of what is read here.
@@ -128,7 +128,7 @@ test('sample mode is recognized by its notice, and any trace of it spoils a live
 const own = `${id}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`;
 const packageDump = ({ flags = 'HAS_CODE ALLOW_CLEAR_USER_DATA', permissions = ['android.permission.INTERNET', own] } = {}) => [
   'Activity Resolver Table:', '  Non-Data Actions:', '      android.intent.action.MAIN:', `        1234 ${id}/org.myriviandata.app.MainActivity filter 5678`, '',
-  'Packages:', `  Package [${id}] (c0ffee):`, '    appId=10190', '    versionCode=2000 minSdk=24 targetSdk=37', '    versionName=0.2.0',
+  'Packages:', `  Package [${id}] (c0ffee):`, '    appId=10190', '    versionCode=2000 minSdk=24 targetSdk=37', '    minExtensionVersions=[]', '    versionName=0.2.0',
   `    flags=[ ${flags} ]`, '    privateFlags=[ PRIVATE_FLAG_ACTIVITIES_RESIZE_MODE_RESIZEABLE ]', `    pkgFlags=[ ${flags} ]`,
   ...(permissions.length ? ['    requested permissions:', ...permissions.map(name => `      ${name}`)] : []),
   '    install permissions:', '      android.permission.INTERNET: granted=true', '    User 0: ceDataInode=1 installed=true', '',
@@ -136,7 +136,7 @@ const packageDump = ({ flags = 'HAS_CODE ALLOW_CLEAR_USER_DATA', permissions = [
 ].join('\r\n');
 
 test('the installed package reports its flags and every permission it requests', () => {
-  const facts = { flags: ['HAS_CODE', 'ALLOW_CLEAR_USER_DATA'], permissions: ['android.permission.INTERNET', own] };
+  const facts = { versionName: '0.2.0', versionCode: '2000', flags: ['HAS_CODE', 'ALLOW_CLEAR_USER_DATA'], permissions: ['android.permission.INTERNET', own] };
   assert.deepEqual(packageFacts(packageDump(), id), facts);
   assert.deepEqual(packageFacts(packageDump({ permissions: ['android.permission.INTERNET', `${own}: restricted=true`] }), id), facts);
   assert.deepEqual(packageFacts(packageDump({ flags: 'DEBUGGABLE HAS_CODE ALLOW_BACKUP' }), id).flags, ['DEBUGGABLE', 'HAS_CODE', 'ALLOW_BACKUP']);
@@ -145,6 +145,37 @@ test('the installed package reports its flags and every permission it requests',
   assert.throws(() => packageFacts(`Unable to find package: ${id}`, id), /does not describe/);
   assert.throws(() => packageFacts(packageDump(), 'org.myriviandata.app'), /does not describe/);
   assert.throws(() => packageFacts(packageDump({ flags: '' }), id), /no package flags/);
+});
+
+test('an installed package of another version is refused', () => {
+  const source = { version: '0.2.0', versionCode: 2000 };
+  assert.doesNotThrow(() => requireVersion(packageFacts(packageDump(), id), source));
+  // What the device reported in the runs before the package got the source version.
+  const earlier = packageFacts(packageDump().replace('versionCode=2000', 'versionCode=1').replace('versionName=0.2.0', 'versionName=1.0'), id);
+  assert.throws(() => requireVersion(earlier, source), /version 1\.0 with code 1; this source is 0\.2\.0 with code 2000/);
+  assert.throws(() => requireVersion({ ...source, versionName: '0.2.0', versionCode: '1' }, source), /with code 1;/);
+  assert.throws(() => requireVersion({ versionName: '0.2.0-x', versionCode: '2000' }, source), /0\.2\.0-x/);
+  assert.throws(() => requireVersion({}, source), /version \(none\)/);
+});
+
+test('a failed run reads a device it did not start only after installing the app there', () => {
+  assert.equal(collectable({ startedEmulator: true, installed: false }), 'everything');
+  assert.equal(collectable({ startedEmulator: true, installed: true }), 'everything');
+  assert.equal(collectable({ startedEmulator: false, installed: false }), 'nothing');
+  assert.equal(collectable({ startedEmulator: false, installed: true }), 'app');
+});
+
+test('the app log leaves out what other apps wrote', () => {
+  // Process starts from the third CI round; the lines after them are made up.
+  const lines = [
+    '01-02 17:55:53.993   558   591 I ActivityManager: Start proc 2376:org.myriviandata.app.dev/u0a209 for next-top-activity {org.myriviandata.app.dev/org.myriviandata.app.SampleLauncher}',
+    '01-02 17:57:11.206   558   591 I ActivityManager: Start proc 5077:org.myriviandata.app.dev:restart/u0a209 for next-top-activity {org.myriviandata.app.dev/org.myriviandata.app.RestartActivity}',
+    '01-02 17:57:12.000  2376  2400 I chromium: ours', '01-02 17:57:12.000  5077  5077 E AndroidRuntime: ours',
+  ];
+  const others = ['01-02 17:55:54.000   558   591 I ActivityManager: Start proc 2999:com.example.chat/u0a99 for service',
+    '01-02 17:57:12.000  2999  2999 I chromium: a private message', '01-02 17:57:12.000   700  2376 I Chat: same number, but a thread', '01-02 17:57:12.000  2999  2999 E AndroidRuntime: theirs',
+    '01-02 17:57:12.000  2999  2999 I Chat: org.myriviandata.app.devices'];
+  assert.deepEqual(appLog([...lines, ...others, ''].join('\n'), id), lines);
 });
 
 test('the WebView provider and its major version are read', () => {
