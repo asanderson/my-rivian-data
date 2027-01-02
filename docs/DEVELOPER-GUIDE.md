@@ -85,16 +85,18 @@ current stable channel and opens one `auto/upstream-toolchain` pull request
 that bumps the toolchain in `rust-toolchain.toml`, both CI workflows and this
 guide together; `node scripts/upstream-toolchain.mjs` reports locally, `--apply`
 rewrites the pins. The Verify workflow validates every such PR with the full
-pinned build. Evidence in `docs/STATUS.md`, `docs/THIRD-PARTY-NOTICES.md` and
-`docs/dependency-licenses/` describes the toolchain it was gathered with and is
-refreshed by hand after a bump. For the Verify workflow to run on the bot's PRs,
+pinned build. Evidence in `docs/STATUS.md` describes the toolchain it was
+gathered with and is refreshed by hand after a bump. After any change to a lock
+or to the pinned toolchain, `node scripts/notices.mjs` regenerates the desktop
+notices index, and `node scripts/android-notices.mjs` the Android one;
+verification fails while the desktop index is out of date. For the Verify workflow to run on the bot's PRs,
 add a fine-grained personal access token (contents and pull requests: write) as
 the `UPSTREAM_BUMP_TOKEN` repository secret; the default `GITHUB_TOKEN` can open
 the PR but cannot trigger workflows on it.
 
 ## Verify
 
-`node scripts/verify.mjs` runs formatting checks, the release build, clippy with warnings rejected, workspace tests, TypeScript checking, UI unit tests, delivery/measurement/release regression tests and native/WASM parity. The parity check runs the **compiled WASM** in Node, compares validation and Parallax/error fixtures, catalogs and the reviewed inventory with native Rust output, and checks that a 64 MiB memory ceiling is enforced. It can also run alone after a build:
+`node scripts/verify.mjs` runs formatting checks, the release build, clippy with warnings rejected, workspace tests, TypeScript checking, UI unit tests, delivery/measurement/release regression tests, a `cargo fetch` of every platform's crates, the desktop third-party notices check and native/WASM parity. The parity check runs the **compiled WASM** in Node, compares validation and Parallax/error fixtures, catalogs and the reviewed inventory with native Rust output, and checks that a 64 MiB memory ceiling is enforced. It can also run alone after a build:
 
 ```text
 node scripts/check-parity.mjs
