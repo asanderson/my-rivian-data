@@ -102,7 +102,12 @@ impl ServiceError {
 
     /// Native transport failures keep their fixed code and message.
     pub fn from_upstream(error: rivian_api::ApiError) -> Self {
-        let code = error.code();
+        Self::from_native(error.code(), error.message())
+    }
+
+    /// The mapping of `from_upstream`. Only `rivian-api` can make its errors, so
+    /// the tests give a code and message instead.
+    fn from_native(code: &'static str, message: &'static str) -> Self {
         let kind = match code {
             "session_revoked" => return Self::account_changed(),
             "account_auth_required" => ErrorKind::Unauthorized,
@@ -117,7 +122,7 @@ impl ServiceError {
             "vehicle_not_owned" | "resource_not_owned" => ErrorKind::Forbidden,
             _ => ErrorKind::Upstream,
         };
-        Self::new(kind, code, error.message())
+        Self::new(kind, code, message)
     }
 }
 
@@ -136,5 +141,44 @@ impl Serialize for ServiceError {
         row.serialize_field("code", self.code)?;
         row.serialize_field("message", self.message)?;
         row.end()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_vehicle_or_resource_the_account_does_not_own_is_forbidden() {
+        for code in ["vehicle_not_owned", "resource_not_owned"] {
+            let error = ServiceError::from_native(code, "Not on this account.");
+            assert_eq!(
+                (error.status(), error.code(), error.message()),
+                (403, code, "Not on this account.")
+            );
+        }
+    }
+
+    #[test]
+    fn every_other_native_failure_keeps_its_code_under_its_own_status() {
+        for (code, status) in [
+            ("account_auth_required", 401),
+            ("rate_limited", 429),
+            ("invalid_input", 400),
+            ("vault_unavailable", 503),
+            ("upstream_unavailable", 502),
+            ("a_code_added_later", 502),
+        ] {
+            let error = ServiceError::from_native(code, "A fixed message.");
+            assert_eq!(
+                (error.status(), error.code(), error.message()),
+                (status, code, "A fixed message.")
+            );
+        }
+        // A revoked session is the one failure that gets another answer.
+        assert_eq!(
+            ServiceError::from_native("session_revoked", "A fixed message."),
+            ServiceError::account_changed()
+        );
     }
 }
