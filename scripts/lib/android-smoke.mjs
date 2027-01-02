@@ -103,6 +103,62 @@ export function centreOf(nodes, label, options) {
   return placeOf(nodes, label, options)?.centre;
 }
 
+const opposite = way => way === 'down' ? 'up' : 'down';
+
+/**
+ * Which way to look next on a page, given each view in turn: on in the same direction,
+ * and back once a drag has changed nothing, because the page ends there.
+ */
+export function pageWalk(toward) {
+  let way = toward;
+  let before;
+  return view => {
+    if (view === before) way = opposite(way);
+    before = view;
+    return way;
+  };
+}
+
+/**
+ * Bring a control clear of the edges of the visible area. `find(way)` waits for it, looking
+ * that way, and gives its place, the whole view as text, and whether it had to be searched
+ * for; `drag(way)` moves the page.
+ *
+ * A position counts only when two reads in a row are identical. A control can stay at the
+ * edge because the page ends there: then drags toward it move nothing. Ignored drags look
+ * the same, so a drag the other way first has to show that the page does move.
+ */
+export async function reach(label, { find, drag, toward, drags = 12 }) {
+  const settled = async way => {
+    let last = await find(way);
+    let searched = last.searched;
+    for (let read = 0; read < 8; read += 1) {
+      const next = await find(way);
+      searched ||= next.searched;
+      if (next.view === last.view) return { ...next, searched };
+      last = next;
+    }
+    throw new Error(`The page with "${label}" does not come to rest: ${describePlace(last.place)}`);
+  };
+  let seen = await settled(toward);
+  let still = 0;
+  let moves = false;
+  for (let count = 0; seen.place.hidden; count += 1) {
+    if (still === 2 && moves) return { ...seen.place, atPageEnd: true };
+    if (count === drags) throw new Error(`Cannot bring "${label}" fully into view in ${drags} drags: ${describePlace(seen.place)}`);
+    const testing = still === 2;
+    const way = testing ? opposite(seen.place.hidden) : seen.place.hidden;
+    await drag(way);
+    const next = await settled(seen.place.hidden);
+    const moved = next.view !== seen.view || next.searched;
+    if (testing && !moved) throw new Error(`"${label}" is cut off and the page does not move: ${describePlace(seen.place)}`);
+    if (testing) moves = true;
+    still = moved ? 0 : still + 1;
+    seen = next;
+  }
+  return seen.place;
+}
+
 /** For the log: where a control was, and the visible area it was judged against. */
 export function describePlace({ bounds, area }) {
   const corners = ({ left, top, right, bottom }) => `[${left},${top}][${right},${bottom}]`;
@@ -131,7 +187,20 @@ export function packageFacts(output, id) {
     permissions.push(name);
   }
   const field = (name, value) => section.map(line => line.match(new RegExp(`^\\s*${name}=(${value})(?:\\s|$)`))?.[1]).find(Boolean);
-  return { versionName: field('versionName', '\\S+'), versionCode: field('versionCode', '\\d+'), flags, permissions };
+  const protection = output.match(new RegExp(`^ +(${id.replaceAll('.', '\\.')}[\\w.]+): prot=(\\S+)`, 'm'));
+  return { versionName: field('versionName', '\\S+'), versionCode: field('versionCode', '\\d+'), flags, permissions, ownProtection: protection?.[2] };
+}
+
+/**
+ * The app may ask for network access and nothing else. Its second permission is its own:
+ * the AndroidX library declares it for receivers that no other app may reach.
+ */
+export function requirePermissions({ permissions, ownProtection }, id) {
+  const expected = ['android.permission.INTERNET', `${id}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`];
+  if ([...permissions].sort().join(' ') !== [...expected].sort().join(' ')) {
+    throw new Error(`Expected the permissions ${expected.join(' and ')}, found: ${permissions.join(', ') || 'none'}.`);
+  }
+  if (!/^signature(?:\||$)/.test(ownProtection ?? '')) throw new Error(`The app's own permission must be for its signer only; its protection level is ${ownProtection ?? 'not shown'}.`);
 }
 
 /** The installed package must carry the version of this source, in both of its forms. */
@@ -148,6 +217,56 @@ export function requireVersion(facts, { version, versionCode }) {
  */
 export function collectable({ startedEmulator, installed }) {
   return startedEmulator ? 'everything' : installed ? 'app' : 'nothing';
+}
+
+/** The area named in the page's breadcrumb. It is page state: a reload goes back to Overview. */
+export function openArea(nodes) {
+  const texts = nodes.map(node => labels(node).find(Boolean)).filter(Boolean);
+  const at = texts.indexOf('Your workspace');
+  return at < 0 ? undefined : texts[at + 1];
+}
+
+/** Output of: dumpsys activity recents. Whether the app still has a task there. */
+export function inRecents(output, id) {
+  if (!/recent tasks/i.test(output)) throw new Error(`Cannot read the recent tasks: ${output.trim().slice(0, 200) || '(no answer)'}`);
+  return [...output.matchAll(/Task\{\S+ #\d+ [^}]*?\bA=\d+:([\w.]+)/g)].some(match => match[1] === id);
+}
+
+/**
+ * How one process of the app ended, from the device log. Close app kills its own process,
+ * so the log of a good end has signal 9 and "has died"; neither says that it crashed. A
+ * crash is an uncaught exception, a fatal signal, another exit, or the system's decision.
+ */
+export function processEnd(output, id, pid) {
+  const lines = output.split(/\r?\n/);
+  const wrote = line => line.match(/^\S+ \S+ +(\d+) /)?.[1] === pid;
+  const exits = lines.filter(line => new RegExp(` Zygote *: Process ${pid} exited `).test(line));
+  const crash = lines.find(line => wrote(line) && (/ E AndroidRuntime: FATAL EXCEPTION/.test(line) || / F libc *: Fatal signal/.test(line))
+    || / F DEBUG *: /.test(line) && new RegExp(`\\bpid: ${pid},`).test(line)
+    || new RegExp(` ActivityManager: (?:ANR in ${id.replaceAll('.', '\\.')}|Killing ${pid}:.*(?:crash|anr|error))`, 'i').test(line))
+    ?? exits.find(line => !/ exited (?:due to signal 9\b|cleanly \(0\))/.test(line));
+  return { crash, exit: exits[0] };
+}
+
+/** Do every task, whatever happens to the others; the problems they had. */
+export async function attemptAll(tasks) {
+  const problems = [];
+  for (const task of tasks) try { await task(); } catch (error) { problems.push(error.message); }
+  return problems;
+}
+
+/**
+ * The last line of a run that passed. A step that was skipped has no clause and is named.
+ * On an emulator the run started there is no reason to skip one, so that is an error.
+ */
+export function passLine({ passed, skipped, startedEmulator }) {
+  if (skipped.length && startedEmulator) throw new Error(`Not passed: skipped on the run's own emulator: ${skipped.join('; ')}.`);
+  return `PASS: ${passed.join('; ')}.${skipped.length ? ` Skipped: ${skipped.join('; ')}.` : ''}`;
+}
+
+/** Whether this is an emulator: the run started it, or one of its two properties says so. */
+export function isEmulator({ startedEmulator, properties }) {
+  return startedEmulator || properties.some(value => value.trim() === '1');
 }
 
 /** The log lines that the app's own processes wrote, and those that name the app. */

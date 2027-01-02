@@ -1,9 +1,11 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, statfsSync, writeFileSync } from 'node:fs';
+import { connect } from 'node:net';
+import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, statfsSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { acceptedRevisions, appLog, centreOf, collectable, containsText, describePlace, findApk, focusedWindow, hasText, homeActivity, MINIMUM_WEBVIEW, packageFacts, parseBadging, parseScreen, placeOf, readsAcross, relevantLog,
-  requireVersion, SAMPLE_VEHICLE, sampleShown, sampleText, SIGN_IN, smokeOptions, visibleText, webViewProvider } from './lib/android-smoke.mjs';
+import { acceptedRevisions, appLog, attemptAll, centreOf, collectable, containsText, describePlace, findApk, focusedWindow, hasText, homeActivity, inRecents, isEmulator,
+  MINIMUM_WEBVIEW, openArea, packageFacts, pageWalk, parseBadging, parseScreen, passLine, placeOf, processEnd, reach, readsAcross, relevantLog, requirePermissions, requireVersion,
+  SAMPLE_VEHICLE, sampleShown, sampleText, SIGN_IN, smokeOptions, visibleText, webViewProvider } from './lib/android-smoke.mjs';
 import { androidVersionCode, readSharedVersion } from './lib/app-version.mjs';
 import { main, root, run } from './lib/process.mjs';
 
@@ -49,7 +51,9 @@ let lastScreen = '';
 let installed = false; // This run put the app on the device.
 let current = 'start';
 let emulator;
+let avdHome; // The directory of that emulator.
 const passed = [];
+const skipped = [];
 
 /** An answer that waiting longer cannot change. */
 class Stop extends Error {}
@@ -95,7 +99,7 @@ async function until(description, probe, seconds) {
 function screen() {
   shell(`rm -f ${DUMP}`);
   const said = shell(`uiautomator dump ${DUMP} 2>&1; true`);
-  const xml = shell(`cat ${DUMP} 2>/dev/null; true`);
+  const xml = shell(`cat ${DUMP} 2>/dev/null; rm -f ${DUMP}`);
   if (!xml.includes('<hierarchy')) throw new Error(`uiautomator wrote no screen: ${said.trim()}`);
   lastScreen = xml;
   return parseScreen(xml);
@@ -135,45 +139,35 @@ function scroll(nodes, direction) {
  * look further down or up the page, and turn around where the page ends.
  */
 function look(description, accept, { seconds = 180, toward, refuse = [] } = {}) {
-  let direction = toward;
-  let before = '';
+  const next = toward && pageWalk(toward);
   return until(description, () => {
     const nodes = appScreen();
     const refused = [...FATAL, ...refuse].find(text => containsText(nodes, text));
     if (refused) throw new Stop(`The screen says "${refused}". Expected: ${description}`);
     const value = accept(nodes);
-    if (value || !direction) return value;
-    const now = JSON.stringify(nodes);
-    if (now === before) direction = direction === 'down' ? 'up' : 'down';
-    before = now;
-    scroll(nodes, direction);
+    if (value || !next) return value;
+    scroll(nodes, next(JSON.stringify(nodes)));
     return undefined;
   }, seconds);
 }
 
-/**
- * Find a control and scroll until it is clear of the edges of the visible area. At the
- * end of the page it can stay at the edge: when two drags in a row move nothing, there
- * is no more page beyond it, so nothing of it is hidden.
- */
+/** Find a control and bring it clear of the edges of the visible area, at rest. */
 async function bringIntoView(label, { toward, ignoreCase } = {}) {
-  const find = way => look(`"${label}" in view`, nodes => {
-    const place = placeOf(nodes, label, { ignoreCase });
-    return place && { place, nodes };
-  }, { toward: way });
-  let { place, nodes } = await find(toward);
-  for (let drags = 0, still = 0; place.hidden; drags += 1) {
-    if (still === 2) {
-      console.log(`  "${label}" is at the end of the page; ${describePlace(place)}`);
-      break;
-    }
-    if (drags === 8) throw new Error(`Cannot bring "${label}" fully into view: ${describePlace(place)}`);
-    const before = JSON.stringify(nodes);
-    const way = place.hidden;
-    scroll(nodes, way);
-    ({ place, nodes } = await find(way));
-    still = JSON.stringify(nodes) === before ? still + 1 : 0;
-  }
+  let latest;
+  const place = await reach(label, {
+    toward,
+    find: way => {
+      let looks = 0;
+      return look(`"${label}" in view`, nodes => {
+        looks += 1;
+        latest = nodes;
+        const place = placeOf(nodes, label, { ignoreCase });
+        return place && { place, view: JSON.stringify(nodes), searched: looks > 1 };
+      }, { toward: way });
+    },
+    drag: way => scroll(latest, way),
+  });
+  if (place.atPageEnd) console.log(`  "${label}" is at the end of the page; ${describePlace(place)}`);
   return place;
 }
 
@@ -211,7 +205,7 @@ function expectSameProcess(pid, when) {
   if (now !== pid) throw new Error(`The process changed ${when}: it was ${pid} and is now ${now || 'gone'}.`);
 }
 
-/** Start one launcher entry the way a launcher does. */
+/** Start one launcher entry by its component name, with the intent a launcher sends. No icon is pressed. */
 function open(entry) {
   const said = shell(`am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ${id}/${entry} 2>&1`, { say: true });
   if (/^\s*(?:Error|Exception|java\.)/m.test(said)) throw new Error(`The launcher entry ${entry} did not start: ${said.trim()}`);
@@ -263,6 +257,7 @@ function newestBuildTool(name) {
 async function startEmulator() {
   // Its own directory: avdmanager and the emulator do not agree on the default on every machine.
   const home = mkdtempSync(path.join(process.env.RUNNER_TEMP ?? os.tmpdir(), 'my-rivian-data-avd-'));
+  avdHome = home;
   const env = { ANDROID_AVD_HOME: home };
   const tools = path.join(sdk, 'cmdline-tools/latest/bin');
   await step('install the emulator image', () => {
@@ -318,11 +313,26 @@ function setClock(seconds) {
   }
   throw new Error(`Cannot set the device clock.\n${problems.join('\n')}`);
 }
-function restoreClock() {
+/** Both settings are put back, even if one of them fails; a later try starts over. */
+async function restoreClock() {
   if (!clock) return;
-  setClock(Math.floor(Date.now() / 1000));
-  shell(`settings put global auto_time ${clock.automatic}`);
+  const problems = await attemptAll([
+    () => setClock(Math.floor(Date.now() / 1000)),
+    () => { shell(`settings put global auto_time ${clock.automatic}`); },
+  ]);
+  if (problems.length) throw new Error(`The device clock was not fully put back.\n${problems.join('\n')}`);
   clock = undefined;
+}
+
+/** Whether an adb server already runs. One that this run starts is stopped at its end. */
+function adbServerRuns() {
+  return new Promise(resolve => {
+    const socket = connect({ host: '127.0.0.1', port: Number(process.env.ANDROID_ADB_SERVER_PORT ?? 5037) });
+    const answer = value => { socket.destroy(); resolve(value); };
+    socket.setTimeout(3000, () => answer(false));
+    socket.on('connect', () => answer(true));
+    socket.on('error', () => answer(false));
+  });
 }
 
 /** Write what a failed run saw, and print enough of it that the log alone allows a first reading. */
@@ -380,7 +390,7 @@ async function smoke(apk) {
 
   await step('read the device and its WebView', () => {
     // Older emulators use the first property, newer ones the second.
-    onEmulator = [shell('getprop ro.kernel.qemu'), shell('getprop ro.boot.qemu')].some(value => value.trim() === '1');
+    onEmulator = isEmulator({ startedEmulator: !!emulator, properties: [shell('getprop ro.kernel.qemu'), shell('getprop ro.boot.qemu')] });
     console.log(`  Android API level ${shell('getprop ro.build.version.sdk').trim()}${onEmulator ? ', emulator' : ''}`);
     const provider = webViewProvider(shell('dumpsys webviewupdate'));
     console.log(`  WebView ${provider.name} ${provider.version}`);
@@ -405,20 +415,19 @@ async function smoke(apk) {
     requireVersion(facts, { version, versionCode });
     if (flags.includes('DEBUGGABLE')) throw new Error('The installed package is debuggable.');
     if (flags.includes('ALLOW_BACKUP')) throw new Error('The installed package allows backup.');
-    const android = permissions.filter(name => name.startsWith('android.permission.'));
-    if (android.join(',') !== 'android.permission.INTERNET') throw new Error(`Expected only android.permission.INTERNET, found: ${android.join(', ') || 'none'}.`);
+    requirePermissions(facts, id);
     const runAs = shell(`run-as ${id} id 2>&1; true`).trim();
     console.log(`  ${runAs}`);
     if (runAs.includes('uid=') || !/^run-as: .*not debuggable/m.test(runAs)) throw new Error(`run-as was not refused as for a package that is not debuggable: ${runAs || '(no answer)'}`);
-  }, 'the installed package has the source version and its version code, is not debuggable, no backup, INTERNET as the only Android permission');
+  }, 'the installed package has the source version and its version code, is not debuggable, does not allow backup, and requests network access as its only Android platform permission plus its own signature-level permission');
 
   await step('show the home screen', showHomeScreen);
 
   await step('open the sample entry', async () => {
-    try { shell('logcat -c'); } catch { /* A longer log is only less handy. */ }
+    if (onEmulator) try { shell('logcat -c'); } catch { /* A longer log is only less handy. */ }
     open(SAMPLE_ENTRY);
     await look('the sample notice and a sample vehicle', sampleShown, { seconds: 420 });
-  }, 'sample entry');
+  }, 'the sample entry, started by its component name, shows the sample page');
 
   await step('show a sample reading', () =>
     // Shown only after both the WASM and the native check accepted the request.
@@ -444,19 +453,24 @@ async function smoke(apk) {
     await step('show a native refusal', async () => {
       // Sample mode offers no tap that native code refuses, except with a local session that
       // has idled out. Its limits also count the device clock, so move that past the limit.
-      // A refusal that lost its status or code on the way would show another message.
+      // This establishes that a reply with status 401 came back from native code: any other
+      // failure shows another message. The text on screen is the page's own (`expired` in
+      // ui/src/host.ts); the message that native code sent is not shown, so not checked.
       const pid = runningId();
       clock = { automatic: shell('settings get global auto_time').trim() === '0' ? 0 : 1 };
       shell('settings put global auto_time 0');
       setClock(Number(shell('date +%s').trim()) + PAST_IDLE_SECONDS);
       await tap('Refresh data', { toward: 'up' });
       await look('the message for an expired session', nodes => hasText(nodes, EXPIRED), { refuse: UNAVAILABLE });
-      restoreClock();
+      await restoreClock();
       await tap(NEW_SESSION, { toward: 'down' });
       await look('the sample vehicle after the expired session', sampleShown);
       expectSameProcess(pid, 'when the session expired');
-    }, 'a native session refusal shown by the page');
-  } else console.log('\nSKIP show a native refusal: it moves the device clock, which is done on an emulator only.');
+    }, 'an expired local session is refused by native code with status 401, which the page reports in its own words');
+  } else {
+    skipped.push('show a native refusal');
+    console.log('\nSKIP show a native refusal: it moves the device clock, which is done on an emulator only.');
+  }
 
   await step('end the session and open a new one', async () => {
     const pid = runningId();
@@ -465,7 +479,7 @@ async function smoke(apk) {
     await tap(NEW_SESSION, { toward: 'down' });
     await look('the sample vehicle in the new session', sampleShown);
     expectSameProcess(pid, 'when the session was reopened');
-  }, 'session end and reopen');
+  }, 'the session ends and a new one opens in the same process');
 
   const promptShown = nodes => hasText(nodes, PROMPT) && containsText(nodes, 'My Rivian Data will restart for Rivian account access.');
   await step('cancel the mode switch', async () => {
@@ -475,7 +489,7 @@ async function smoke(apk) {
     await tap('Cancel', { ignoreCase: true });
     await look('the sample page without the prompt', nodes => sampleShown(nodes) && !hasText(nodes, PROMPT));
     expectSameProcess(pid, 'after Cancel');
-  }, 'mode switch cancelled');
+  }, 'Cancel keeps sample mode and the process');
 
   await step('restart into the account entry', async () => {
     const pid = runningId();
@@ -485,7 +499,7 @@ async function smoke(apk) {
     await look('the sign-in form without sample content', nodes => containsText(nodes, SIGN_IN) && !sampleText(nodes), { seconds: 300 });
     const now = runningId();
     if (now === pid) throw new Error(`The mode changed without a new process (${pid}).`);
-  }, 'mode switch restarts the process');
+  }, 'Restart switches to account access in a new process');
 
   await step('show the whole sign-in form', async () => {
     const page = await wholePage();
@@ -497,11 +511,13 @@ async function smoke(apk) {
     if (missing.length) throw new Error(`The sign-in page lacks ${missing.join(', ')}.`);
     const sample = sampleText(page) ?? ['Disconnect account'].find(text => containsText(page, text));
     if (sample) throw new Error(`The signed-out page shows "${sample}".`);
-  }, 'signed-out sign-in form');
+  }, 'the signed-out page shows the sign-in form and no sample content');
 
   await step('go to the background with Back and return', async () => {
     const pid = runningId();
-    const before = await look('the sign-in form', nodes => centreOf(nodes, SIGN_IN) && visibleText(nodes).join('\n'), { toward: 'up' });
+    // Which area is open is kept only in the page: a reload would go back to Overview.
+    await tap('Charging', { toward: 'up' });
+    const before = await look('the sign-in form in the Charging area', nodes => openArea(nodes) === 'Charging' && centreOf(nodes, SIGN_IN) && visibleText(nodes).join('\n'), { toward: 'down' });
     shell('input keyevent KEYCODE_BACK', { say: true });
     const other = await until('another app in front', () => {
       const front = inFront();
@@ -511,17 +527,28 @@ async function smoke(apk) {
     console.log(`  in front after Back: ${other}`);
     expectSameProcess(pid, 'after Back');
     open(MAIN_ENTRY);
-    await look('the same screen as before Back', nodes => visibleText(nodes).join('\n') === before);
+    await look('the same screen as before Back, still in the Charging area', nodes => openArea(nodes) === 'Charging' && visibleText(nodes).join('\n') === before);
     expectSameProcess(pid, 'after returning');
-  }, 'Back and return');
+  }, 'Back leaves the app running in the background, and returning shows the same page without a reload');
 
   await step('close the app', async () => {
-    runningId();
+    const pid = runningId();
+    const recents = () => inRecents(shell('dumpsys activity recents'), id);
+    if (!recents()) throw new Error('The running app has no recent task, so this step could not see it go.');
     await tap('Close app', { toward: 'up' });
     await until('the process to end', () => processId() === '', 60);
-  }, 'Close app ends the process');
+    for (let second = 0; second < 5; second += 1) {
+      await sleep(1000);
+      if (processId()) throw new Error(`The app started again by itself (process ${processId()}).`);
+    }
+    if (recents()) throw new Error('The app is closed but still has a recent task.');
+    const { crash, exit } = processEnd(device(['logcat', '-d', '-v', 'threadtime'], { seconds: 120 }), id, pid);
+    if (crash) throw new Error(`The app did not close, it crashed: ${crash}`);
+    if (!exit) throw new Error(`The device log does not say how process ${pid} ended.`);
+    console.log(`  ${exit}`);
+  }, 'Close app ends the process without a crash and removes its recent task');
 
-  console.log(`\nPASS: ${passed.join('; ')}.`);
+  console.log(`\n${passLine({ passed, skipped, startedEmulator: !!emulator })}`);
   console.log('No Rivian account was used. Real sign-in, live updates and remembered sign-in need owner acceptance on a device.');
   console.log('This ran on one device; it says nothing about other Android versions, phones or real vehicles.');
 }
@@ -533,6 +560,7 @@ main(async () => {
   const badging = parseBadging(call(newestBuildTool('aapt2'), ['dump', 'badging', apk]));
   id = badging.applicationId;
   console.log(`APK ${apk}\n  ${id} ${badging.versionName}; launcher entries: ${badging.activities.join(', ') || '(none listed)'}`);
+  const serverWasRunning = await adbServerRuns();
   try {
     if (options.startEmulator) await startEmulator();
     await smoke(apk);
@@ -542,7 +570,13 @@ main(async () => {
     catch (problem) { console.error(`The diagnostics are incomplete: ${problem.message}`); }
     throw new Error(`Smoke test failed at step: ${current}`);
   } finally {
-    if (!emulator) { try { restoreClock(); } catch (error) { console.error(error.message); } }
-    await stopEmulator();
+    const problems = await attemptAll([
+      () => emulator ? undefined : restoreClock(),
+      stopEmulator,
+      // After the emulator, which is stopped through it. Without the pipes the server may hold.
+      () => { if (!serverWasRunning) call(adb, ['kill-server'], { stdio: 'ignore' }); },
+      () => { if (avdHome) rmSync(avdHome, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 }); },
+    ]);
+    if (problems.length) console.error(`\nNot cleaned up:\n${problems.join('\n')}`);
   }
 });

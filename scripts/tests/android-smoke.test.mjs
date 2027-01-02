@@ -4,8 +4,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { acceptedRevisions, appLog, centreOf, collectable, containsText, describePlace, findApk, focusedWindow, hasText, homeActivity, packageFacts, parseBadging, parseScreen, placeOf, readsAcross, relevantLog,
-  requireVersion, sampleShown, sampleText, SIGN_IN, smokeOptions, visibleText, webViewProvider } from '../lib/android-smoke.mjs';
+import { acceptedRevisions, appLog, attemptAll, centreOf, collectable, containsText, describePlace, findApk, focusedWindow, hasText, homeActivity, inRecents, isEmulator, openArea, packageFacts,
+  pageWalk, parseBadging, parseScreen, passLine, placeOf, processEnd, reach, readsAcross, relevantLog, requirePermissions, requireVersion, sampleShown, sampleText, SIGN_IN, smokeOptions, visibleText, webViewProvider } from '../lib/android-smoke.mjs';
 import { root } from '../lib/process.mjs';
 
 // The first CI run (API 35 emulator, 2027-01-02) printed parts of what is read here.
@@ -99,6 +99,125 @@ test('a control cut off at the edge of the page is not taken for a visible one',
   assert.equal(placeOf(parseScreen(screen(node({ text: 'Cancel', bounds: '[600,2300][800,2400]' }))), 'Cancel').hidden, undefined);
 });
 
+test('looking along a page turns around where a drag changes nothing', () => {
+  const next = pageWalk('down');
+  assert.deepEqual(['a', 'b', 'c', 'c', 'b', 'a', 'a', 'b'].map(next), ['down', 'down', 'down', 'up', 'up', 'up', 'down', 'down']);
+  assert.equal(pageWalk('up')('a'), 'up');
+});
+
+// A page of `length` with a control from `top` to `bottom`, seen through a window of 1000.
+// `ignore(count, way)` says which drags do nothing.
+function pretendPage({ length = 3000, top, bottom, position = 0, ignore = () => false, jitter = 0 }) {
+  const end = length - 1000;
+  const page = { drags: [], reads: 0, position };
+  const move = way => { page.position = Math.max(0, Math.min(end, page.position + (way === 'down' ? 350 : -350))); };
+  const area = { left: 0, top: 0, right: 500, bottom: 1000, page: true };
+  page.find = way => {
+    page.reads += 1;
+    if (page.reads > 200) throw new Error('not found');
+    let searched = false;
+    while (bottom <= page.position || top >= page.position + 1000) { searched = true; move(way); }
+    const shift = jitter > 0 ? jitter-- : 0;
+    const bounds = { left: 0, top: Math.max(0, top - page.position + shift), right: 100, bottom: Math.min(1000, bottom - page.position + shift) };
+    return { view: JSON.stringify([page.position, shift]), searched, place: { bounds, area, hidden: bounds.top < 16 ? 'up' : bounds.bottom > 984 ? 'down' : undefined } };
+  };
+  page.drag = way => { page.drags.push(way); if (!ignore(page.drags.length, way)) move(way); };
+  return page;
+}
+
+test('a control is brought clear of the edge before it is pressed', async () => {
+  const clear = pretendPage({ top: 400, bottom: 500 });
+  assert.equal((await reach('x', { ...clear, toward: 'down' })).bounds.top, 400);
+  assert.deepEqual([clear.drags, clear.reads], [[], 2]);
+  const cut = pretendPage({ top: 400, bottom: 500, position: 450 });
+  const place = await reach('x', { ...cut, toward: 'up' });
+  assert.deepEqual([place.bounds.top, place.bounds.bottom, place.atPageEnd], [300, 400, undefined]);
+  assert.deepEqual(cut.drags, ['up']);
+});
+
+test('a position counts only after two identical reads', async () => {
+  const moving = pretendPage({ top: 400, bottom: 500, jitter: 3 });
+  assert.equal((await reach('x', { ...moving, toward: 'down' })).bounds.top, 400);
+  // The three moving reads are not trusted, nor is the first one at rest.
+  const counted = pretendPage({ top: 400, bottom: 500, jitter: 3 });
+  let reads = 0;
+  await reach('x', { ...counted, find: way => { reads += 1; return counted.find(way); }, toward: 'down' });
+  assert.equal(reads, 5);
+  await assert.rejects(reach('x', { ...pretendPage({ top: 400, bottom: 500, jitter: 99 }), toward: 'down' }), /"x" does not come to rest/);
+});
+
+test('a control at the end of the page is accepted only when the page is seen to move', async () => {
+  const last = pretendPage({ top: 2900, bottom: 3000, position: 2000 });
+  const place = await reach('x', { ...last, toward: 'down' });
+  assert.deepEqual([place.atPageEnd, place.bounds.top, place.bounds.bottom], [true, 900, 1000]);
+  assert.deepEqual(last.drags, ['down', 'down', 'up', 'down', 'down']);
+  // Every drag ignored: the control is cut off in the middle of the page and must not be pressed.
+  await assert.rejects(reach('x', { ...pretendPage({ top: 400, bottom: 500, position: 450, ignore: () => true }), toward: 'up' }), /"x" is cut off and the page does not move/);
+  // Only the first two are ignored: it is brought into view after all.
+  const late = await reach('x', { ...pretendPage({ top: 400, bottom: 500, position: 450, ignore: count => count <= 2 }), toward: 'up' });
+  assert.deepEqual([late.atPageEnd, late.bounds.top > 16], [undefined, true]);
+  await assert.rejects(reach('x', { ...pretendPage({ top: 400, bottom: 2600, position: 450 }), toward: 'up', drags: 3 }), /fully into view in 3 drags: bounds/);
+});
+
+test('the open area is read from the breadcrumb, not from the navigation', () => {
+  // Order and texts of the signed-out page in the third CI round.
+  const live = area => parseScreen(screen(...['My Rivian Data', 'Owner features', 'Overview', 'Charging', 'Vehicle health', 'Location', 'API explorer', '', 'Your workspace', '', area, 'End session'].map(text => node({ text }))));
+  assert.equal(openArea(live('Overview')), 'Overview');
+  assert.equal(openArea(live('Charging')), 'Charging');
+  assert.equal(openArea(parseScreen(screen(node({ text: 'Charging' })))), undefined);
+});
+
+// `dumpsys activity recents`: the heading is from knowledge, the task is written as in the
+// second run's activities.txt.
+test('a closed app is gone from the recent tasks', () => {
+  const recents = (...tasks) => ['ACTIVITY MANAGER RECENT TASKS (dumpsys activity recents)', ...tasks.map((task, index) => `  * Recent #${index}: ${task}`), ''].join('\n');
+  const ours = 'Task{a66c412 #7 type=standard A=10209:org.myriviandata.app.dev U=0 visible=true visibleRequested=true mode=fullscreen translucent=false sz=1}';
+  const home = 'Task{e8b4613 #1 type=home}';
+  assert.equal(inRecents(recents(ours, home), id), true);
+  assert.equal(inRecents(recents(home, ours.replace('app.dev', 'app')), id), false);
+  assert.equal(inRecents(recents(), id), false);
+  assert.throws(() => inRecents('', id), /recent tasks: \(no answer\)/);
+});
+
+test('a crash is told apart from an app that ends its own process', () => {
+  // From the third CI round: the restart kills the app's process the way Close app does.
+  const killed = ['01-02 17:57:11.413   356   356 I Zygote  : Process 2376 exited due to signal 9 (Killed)',
+    '01-02 17:57:11.440   558  2059 I ActivityManager: Process org.myriviandata.app.dev (pid 2376) has died: fg  TOP ',
+    '01-02 17:57:11.442   558  2059 I ActivityManager: Killing 2453:com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0/u0a209i0 (adj 900): isolated not needed'];
+  assert.deepEqual(processEnd(killed.join('\r\n'), id, '2376'), { crash: undefined, exit: killed[0] });
+  assert.deepEqual(processEnd(killed.join('\n'), id, '237'), { crash: undefined, exit: undefined });
+  // From knowledge: no crash has been seen in a run.
+  for (const line of [
+    '01-02 17:57:11.300  2376  2376 E AndroidRuntime: FATAL EXCEPTION: main',
+    '01-02 17:57:11.300  2376  2400 F libc    : Fatal signal 6 (SIGABRT), code -1 (SI_QUEUE) in tid 2400 (tokio), pid 2376 (data.app.dev)',
+    '01-02 17:57:11.300  6000  6000 F DEBUG   : pid: 2376, tid: 2400, name: tokio  >>> org.myriviandata.app.dev <<<',
+    '01-02 17:57:11.300   356   356 I Zygote  : Process 2376 exited due to signal 6 (Aborted)',
+    '01-02 17:57:11.300   356   356 I Zygote  : Process 2376 exited cleanly (101)',
+    '01-02 17:57:11.300   558   600 E ActivityManager: ANR in org.myriviandata.app.dev (org.myriviandata.app.dev/org.myriviandata.app.MainActivity)',
+    '01-02 17:57:11.300   558   600 I ActivityManager: Killing 2376:org.myriviandata.app.dev/u0a209 (adj 0): user request after error',
+  ]) assert.equal(processEnd([line, ...killed.slice(1)].join('\n'), id, '2376').crash, line);
+  // Another process's crash, and the removal of the closed app's own task, are no crash of the app.
+  for (const line of ['01-02 17:57:11.300  2999  2999 E AndroidRuntime: FATAL EXCEPTION: main', '01-02 17:57:11.300   558   600 I ActivityManager: Killing 2376:org.myriviandata.app.dev/u0a209 (adj 900): remove task']) {
+    assert.equal(processEnd([line, ...killed].join('\n'), id, '2376').crash, undefined);
+  }
+});
+
+test('every clean-up task runs, and its problems are kept', async () => {
+  const done = [];
+  const problems = await attemptAll([() => { throw new Error('clock'); }, async () => { done.push('auto_time'); }, async () => { throw new Error('server'); }, () => { done.push('directory'); }]);
+  assert.deepEqual([problems, done], [['clock', 'server'], ['auto_time', 'directory']]);
+  assert.deepEqual(await attemptAll([]), []);
+});
+
+test('a skipped step has no clause and cannot be skipped on an emulator of this run', () => {
+  assert.equal(passLine({ passed: ['a', 'b'], skipped: [], startedEmulator: true }), 'PASS: a; b.');
+  assert.equal(passLine({ passed: ['a'], skipped: ['show a native refusal'], startedEmulator: false }), 'PASS: a. Skipped: show a native refusal.');
+  assert.throws(() => passLine({ passed: ['a'], skipped: ['b'], startedEmulator: true }), /Not passed: skipped/);
+  assert.equal(isEmulator({ startedEmulator: true, properties: ['', ''] }), true);
+  assert.equal(isEmulator({ startedEmulator: false, properties: ['\n', '1\n'] }), true);
+  assert.equal(isEmulator({ startedEmulator: false, properties: ['\n', '0\n'] }), false);
+});
+
 test('the failure log lists each visible text once, cut and limited', () => {
   const nodes = parseScreen(screen(node({ text: 'A' }), node({ text: 'A', 'content-desc': 'B' }), node({ text: 'x'.repeat(200) }), node({ text: 'C' })));
   assert.deepEqual(visibleText(nodes), ['A', 'B', 'x'.repeat(120), 'C']);
@@ -130,13 +249,14 @@ const packageDump = ({ flags = 'HAS_CODE ALLOW_CLEAR_USER_DATA', permissions = [
   'Activity Resolver Table:', '  Non-Data Actions:', '      android.intent.action.MAIN:', `        1234 ${id}/org.myriviandata.app.MainActivity filter 5678`, '',
   'Packages:', `  Package [${id}] (c0ffee):`, '    appId=10190', '    versionCode=2000 minSdk=24 targetSdk=37', '    minExtensionVersions=[]', '    versionName=0.2.0',
   `    flags=[ ${flags} ]`, '    privateFlags=[ PRIVATE_FLAG_ACTIVITIES_RESIZE_MODE_RESIZEABLE ]', `    pkgFlags=[ ${flags} ]`,
+  '    declared permissions:', `      ${own}: prot=signature`,
   ...(permissions.length ? ['    requested permissions:', ...permissions.map(name => `      ${name}`)] : []),
   '    install permissions:', '      android.permission.INTERNET: granted=true', '    User 0: ceDataInode=1 installed=true', '',
   'Queries:', '  flags=[ DEBUGGABLE ]', '',
 ].join('\r\n');
 
 test('the installed package reports its flags and every permission it requests', () => {
-  const facts = { versionName: '0.2.0', versionCode: '2000', flags: ['HAS_CODE', 'ALLOW_CLEAR_USER_DATA'], permissions: ['android.permission.INTERNET', own] };
+  const facts = { versionName: '0.2.0', versionCode: '2000', flags: ['HAS_CODE', 'ALLOW_CLEAR_USER_DATA'], permissions: ['android.permission.INTERNET', own], ownProtection: 'signature' };
   assert.deepEqual(packageFacts(packageDump(), id), facts);
   assert.deepEqual(packageFacts(packageDump({ permissions: ['android.permission.INTERNET', `${own}: restricted=true`] }), id), facts);
   assert.deepEqual(packageFacts(packageDump({ flags: 'DEBUGGABLE HAS_CODE ALLOW_BACKUP' }), id).flags, ['DEBUGGABLE', 'HAS_CODE', 'ALLOW_BACKUP']);
@@ -145,6 +265,17 @@ test('the installed package reports its flags and every permission it requests',
   assert.throws(() => packageFacts(`Unable to find package: ${id}`, id), /does not describe/);
   assert.throws(() => packageFacts(packageDump(), 'org.myriviandata.app'), /does not describe/);
   assert.throws(() => packageFacts(packageDump({ flags: '' }), id), /no package flags/);
+});
+
+test('the package may request network access and its own permission, nothing else', () => {
+  const check = permissions => requirePermissions(packageFacts(packageDump({ permissions }), id), id);
+  assert.doesNotThrow(() => check([own, 'android.permission.INTERNET']));
+  for (const permissions of [[], ['android.permission.INTERNET'], [own], ['android.permission.INTERNET', own, 'com.google.android.gms.permission.AD_ID'],
+    ['android.permission.INTERNET', own, 'android.permission.CAMERA'], ['android.permission.INTERNET', 'org.other.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION']]) {
+    assert.throws(() => check(permissions), /Expected the permissions/, permissions.join(' '));
+  }
+  const open = packageFacts(packageDump().replace('prot=signature', 'prot=normal'), id);
+  assert.throws(() => requirePermissions(open, id), /protection level is normal/);
 });
 
 test('an installed package of another version is refused', () => {
@@ -203,8 +334,9 @@ test('the window in front is read from the focus lines', () => {
   assert.equal(focusedWindow(''), undefined);
 });
 
-// `cmd package resolve-activity --brief`: this layout is from knowledge. The run's device
-// log names the packages and the two stand-ins' activities.
+// `cmd package resolve-activity --brief`: the layout and the launcher's line are those of
+// setup.txt from the third CI round; the emulator setup's line was printed by a later run.
+// `.FallbackHome` is in the second run's device log. The chooser is from knowledge.
 test('a stand-in home activity is told apart from the real home screen', () => {
   const answer = component => homeActivity(`priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true\n${component}\n`);
   assert.deepEqual(answer('com.google.android.apps.nexuslauncher/.NexusLauncherActivity'),
