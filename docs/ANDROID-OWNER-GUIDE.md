@@ -20,7 +20,9 @@ not been run.
 - **Android System WebView** (or Chrome) version **116 or newer**. Android uses it
   to show the app's pages. Update it from your app store before you start. On
   Android 7, update Chrome to the newest version offered. The last Chrome for
-  Android 7 is 119, which is new enough; a version below 116 is not.
+  Android 7 is 119, which is new enough; a version below 116 is not. The version is
+  usually shown under **Settings → Apps**, in the entry for Android System WebView or
+  Chrome.
 - A GitHub account, to download the app.
 - A computer, to check the download before you install it.
 
@@ -38,12 +40,18 @@ version and manufacturer. See [implementation status](STATUS.md).
 1. **Get the bundle.** Sign in to GitHub and open the project's
    [Actions](https://github.com/asanderson/my-rivian-data/actions) page. In the list
    of workflows, choose **Verify My Rivian Data for Android**. Open the newest run
-   with a green check mark. Runs of proposed changes are listed too: prefer a run on
-   the `main` branch, and use another only if you know whose change it is.
+   that has a green check mark, is on the `main` branch **and** was started by a push.
+   The list normally says what started each run, such as a pushed commit or a pull
+   request.
+
+   **Do not install from a pull request's run** unless you know and trust whoever made
+   the change. Anyone can propose a change, its branch can also be called `main`, and
+   its download has the same name. A green check mark proves nothing there, because the
+   change can alter the checks themselves.
 
    Under **Artifacts** on the run's page, download
    `my-rivian-data-Android-development`. Artifacts are kept for 7 days. If no recent
-   run has one, there is nothing to download at the moment; the
+   run on `main` has one, there is nothing to download at the moment; the
    [Android developer guide](ANDROID-DEVELOPER-GUIDE.md) explains how to build the
    app from source.
 
@@ -59,7 +67,9 @@ version and manufacturer. See [implementation status](STATUS.md).
    | `SBOM.cyclonedx.json`, `SBOM.spdx.json` | Lists of the software components used |
    | `source.tar.gz` | The matching source code, with the third-party license texts |
 
-2. **Check the file.** On a computer, open a terminal in the extracted folder:
+2. **Check the file.** On a computer, open a terminal in the extracted folder.
+   Most systems offer this when you right-click the folder; otherwise open a terminal
+   and use `cd` with the folder's path. Then run:
 
    | System | Command |
    | --- | --- |
@@ -71,12 +81,16 @@ version and manufacturer. See [implementation status](STATUS.md).
    with the APK's line in `SHA256SUMS`; capital and small letters count as the same.
    If anything differs, do not install the app. Download the bundle again.
 
-   A matching checksum shows the file was not changed after the bundle was made. It
-   does not tell you who made it. `START-HERE.txt` and `BUILD.json` also give the
-   fingerprint of the certificate that signed the app. A development build is signed
-   with a throwaway key, so that fingerprint identifies no publisher.
+   A matching checksum shows that the APK is the one this bundle's list describes, so
+   it was not damaged while downloading or copying. It does not prove who made the
+   bundle, or that nobody replaced both the APK and the list. For that you depend on
+   downloading from the right run, as in step 1. `START-HERE.txt` and `BUILD.json` also
+   give the fingerprint of the certificate that signed the app. A development build is
+   signed with a throwaway key, so that fingerprint identifies no publisher.
 
-   Then copy the APK to your device, for example over USB.
+   Then copy the APK to your device, for example to its **Download** folder over USB.
+   The phone usually has to be unlocked and set to file transfer, in the notification
+   it shows when connected.
 
 3. **Allow this install.** If an earlier development build is on the device,
    [uninstall it first](#update-or-remove). Open the APK in the device's file app,
@@ -92,10 +106,10 @@ version and manufacturer. See [implementation status](STATUS.md).
    If Android refuses because the developer is not verified, see [Google's developer
    verification](#googles-developer-verification).
 
-   **Afterwards, turn the permission off again.** On Android 8 or newer, open
-   **Settings → Apps → Special app access → Install unknown apps**, choose the file
-   app and turn off **Allow from this source**. On Android 7, turn off **Unknown
-   sources**.
+   **Whether or not the app was installed, turn the permission off again.** On Android
+   8 or newer, open **Settings → Apps → Special app access → Install unknown apps**,
+   choose the file app and turn off **Allow from this source**. On Android 7, turn off
+   **Unknown sources**; while it is on, any app can start an install.
 
 4. **Open the app.** The app has two entries among your apps:
 
@@ -124,11 +138,20 @@ Google says it will reach all apps during 2027 and gives no date for this case.
 When the rule applies, Android will refuse this APK unless you do one of these:
 
 - First complete Google's one-time setup for installing apps from unverified
-  developers. It includes a one-day wait. Follow Google's own instructions.
+  developers. It includes turning on developer mode and a one-day wait. Follow
+  Google's own instructions.
 - Install the APK from a computer with `adb install`, a command from Google's
   developer tools.
 
-None of this has been tried with this app.
+**Both ways lower your device's protection.** Google's setup allows apps from any
+unverified developer, not only this one, for 7 days or indefinitely. Choose 7 days
+unless you need longer. `adb install` normally needs **USB debugging** turned on in
+the phone's developer settings, which lets a computer you approve control the phone.
+Turn it off again afterwards.
+
+Neither way has been tried with this app on a device where the rule applies. The
+project's automated test installs the app with `adb`, but on an emulator where the
+rule was not in force.
 
 ## Sign in and privacy
 
@@ -189,31 +212,36 @@ are. Restarting closes the current session, but keeps a remembered sign-in.
 
 | Control | Effect |
 | --- | --- |
-| **Disconnect account** | Signs the app out of your account, stops live updates, asks Rivian to end the session and attempts to remove a remembered sign-in. You can sign in again straight away |
+| **Disconnect account** | Signs the app out of your account, stops live updates, asks Rivian to end the session and attempts to remove a remembered sign-in. You can sign in again without reopening the app |
 | **End session** | Closes your workspace, clears the account from the app and attempts to remove a remembered sign-in. It does not contact Rivian. Choose **Open a new session** to continue |
 | **Close app** | Clears the app's memory, stops the app and removes it from recent apps. It does not contact Rivian. A remembered sign-in is kept |
 | Android **Back** or **Home** | Leaves the app running in the background; live updates stop |
 
 Only **Disconnect account** asks Rivian to end its session, so use it first if that
 matters to you. The app signs you out even if the network fails, but then it cannot
-guarantee that Rivian ended the session. If a remembered sign-in
-cannot be removed, the app tells you.
+guarantee that Rivian ended the session. The app does not tell you whether Rivian
+confirmed it. If a remembered sign-in cannot be removed, the app tells you.
 
 A session also ends after one hour without use, or eight hours in total. Time while
-the device sleeps counts. Choose **Open a new session**; a remembered sign-in is
-kept and checked again. Without one, you sign in again. The same applies if Android
-stops the app in the background to free memory.
+the device sleeps counts. Running live updates count as use, so only the eight-hour
+limit ends a session while they run. Choose **Open a new session**; a remembered
+sign-in is kept and checked again. Without one, you sign in again.
+
+Android may also stop the app in the background to free memory. The next time you
+open the app, it starts a new session by itself. It checks a remembered sign-in, or
+shows the sign-in form if there is none.
 
 ## Update or remove
 
 **Update.** There is no automatic updater. Each GitHub Actions run signs its build
 with a new key, and Android updates an app only when the key is the same. So
 **uninstall the earlier development build first**, then install the newer one as
-above. Uninstalling also removes the app's data and any remembered sign-in. Android
-also refuses to install a lower version over a higher one. Where [Google's developer
-verification](#googles-developer-verification) applies, an app from an unregistered
-developer can be updated only while the setting from Google's one-time setup is on,
-or with `adb`.
+above. If you are signed in and want Rivian told, choose **Disconnect account** before
+you uninstall. Uninstalling also removes the app's data and any remembered sign-in.
+Android also refuses to install a lower version over a higher one. Where [Google's
+developer verification](#googles-developer-verification) applies, an app from an
+unregistered developer can be updated only while the setting from Google's one-time
+setup is on, or with `adb`.
 
 **Remove.** Choose **Disconnect account** first if you are signed in and want Rivian
 told. Then open **Settings → Apps → My Rivian Data Dev → Uninstall**. This removes
@@ -223,9 +251,10 @@ both entries, the app's data and any remembered sign-in from the device.
 
 | What you see | What to do |
 | --- | --- |
-| Android says the app was not installed | Uninstall any earlier development build, check free storage space, then install again |
-| Android or Play Protect warns about the app | Continue only if the checksum matched and you trust where you got the file |
-| Android refuses to install the app because its developer is not verified | See [Google's developer verification](#googles-developer-verification) |
+| Android says the app was not installed | Uninstall any earlier development build, check free storage space, then install again. Afterwards, [turn the install permission off](#install), even if it still fails |
+| Android or Play Protect warns about the app | Continue only if the checksum matched and you trust where you got the file. Whether you continue or stop, [turn the install permission off](#install) afterwards |
+| Android refuses to install the app because its developer is not verified | [Turn the install permission off](#install), then see [Google's developer verification](#googles-developer-verification) |
+| The phone blocks every install from outside its app store | A separate protection may be on, such as Samsung's Auto Blocker or Android's Advanced Protection. This has not been seen with this app. Turning it off lowers the phone's protection, so leave it on if you are unsure. If you do turn it off, turn it on again afterwards, and [turn the install permission off](#install) |
 | "This device needs a newer system WebView.", a note to update, or the app does not start | Update Android System WebView (or Chrome) from your app store, then open the app again |
 | "Switch modes?" | The app is running in the other mode. Choose **Restart** to switch or **Cancel** to stay |
 | "Your session has expired. Choose Open a new session to continue." | Choose **Open a new session** |
