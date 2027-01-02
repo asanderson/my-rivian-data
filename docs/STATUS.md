@@ -1,6 +1,6 @@
 # Implementation status
 
-Application: My Rivian Data. Updated: 2027-01-01.
+Application: My Rivian Data. Updated: 2027-01-02.
 Milestone: Phase I desktop implementation, preserving Rust/Axum + React/Rust-WASM.
 
 Implemented source, automated synthetic evidence and external release acceptance
@@ -50,6 +50,11 @@ gates below are not silently treated as complete.
   file/source/lock hashes, both SBOMs, local update/rollback tools, signed-candidate
   gates, package checks and owner acceptance helpers. Ordinary CI artifacts are
   unsigned; workflows do not publish a release.
+- Android host in source: a Tauri mobile crate that exposes the shared service
+  as 21 fixed in-process commands, a Kotlin shell with separate live and sample
+  launcher entries, opt-in remembered sign-in through Android Keystore, and a CI
+  build of a development APK signed with a throwaway key. It has never been
+  started on an emulator or device, and no bundle is produced or published.
 - Owner-first documentation and four embedded standalone PNG diagrams with their
   editable generation sources. Screenshots were refreshed from the October 14 automated sample/startup runs; they contain fictional data or the signed-out form.
 
@@ -128,6 +133,88 @@ the desktop smoke suites checking that the first two do not appear on desktop.
 None of this has run inside an Android WebView or on a device. Windows and macOS
 were not run on this host, and no result for them is recorded here.
 
+### Android host (2027-01-02)
+
+The repository now contains an Android host: a Tauri 2 mobile crate (`mobile/`)
+that links the shared `rivian-app` service and offers it to the bundled
+interface as 21 fixed in-process commands, an Android project with a small
+Kotlin shell (`mobile/gen/android`), an Android Keystore backend for an
+opted-in remembered session, and a workflow that builds a development APK.
+**The APK has been built and its signature verified in CI. The app has never
+been started: nothing in this section ran on an emulator or a device, and no
+real Rivian login was used.**
+
+What ran:
+
+- On Linux with Rust 1.101.0 and Node 24, `node scripts/verify.mjs` passed:
+  209 Rust tests (89 native API, 49 shared service, 38 core, 21 HTTP
+  security, 5 boundary value, 7 WASM), 64 UI tests, 38 script tests (2
+  skipped as Windows-only), strict clippy, formatting, TypeScript, the embedded
+  release build and native/WASM parity. Both Chromium smoke suites passed on
+  the native release executable. The HTTP security and boundary-value tests
+  are unmodified.
+- `node scripts/android-verify.mjs` passed: formatting and strict clippy for
+  the mobile crate, its 28 tests on Tauri's mock runtime with the real
+  configuration and capability file, the check that both Cargo locks agree on
+  every shared package, and the Android notices check.
+- The Android-only Rust (the Kotlin plugin bridge, the start-up path and the
+  Keystore backend) passed strict clippy for `aarch64-linux-android` with a
+  stand-in C compiler. That is a type check and lint, not a build.
+- A replay of 4,881 recorded requests against the desktop host gave the same
+  4,825 API outcomes as the host before the Android work began; the other 56
+  lines are the embedded page, which the interface phase changed. The probe
+  is run by hand and is not in the repository.
+- GitHub Actions, revision `e403d94`: **Verify My Rivian Data for Android**
+  passed on `ubuntu-24.04` (run 53259563987). It ran the host checks above,
+  cross-compiled the native library for `arm64-v8a`, `armeabi-v7a` and
+  `x86_64` with NDK 30.0.16248370, built the Android project with Gradle 9.9.2
+  on JDK 21, and checked that exactly one APK came out and that
+  `apksigner verify` accepts it. That APK (33,452,085 bytes) was signed with
+  a key generated in that run; it was not uploaded or kept.
+  **Verify My Rivian Data** passed for the same revision on Linux, Windows and
+  both macOS architectures (run 53259563751).
+
+Unverified, because it needs an emulator, a device or an account:
+
+- Starting the app at all: plugin registration, the launch-mode call made
+  before any window exists, the page and its WASM module loading under the
+  content security policy, both command bridges, and a refusal arriving in
+  the interface through a real WebView.
+- Both launcher entries, the **Switch modes?** prompt (Restart and Cancel),
+  Back, **Close app**, recreation of the activity, and that the WebView stays
+  on the bundled interface.
+- That Android's pause and resume events reach the service and stop the
+  stream, and the session and confirmation limits across device sleep.
+- The Keystore-backed remembered session on any Android version: save,
+  restore after a restart or an update, removal, a lost key, and the sync of
+  the seal file on Android's data partition.
+- That backup and device transfer exclude the app's data.
+- The merged manifest of the built APK (libraries can add permissions and
+  components), its debuggable and cleartext flags, and that code shrinking
+  keeps the Kotlin plugin working.
+- A release-channel build, a maintainer signing key, and the Gradle checks
+  that refuse a key from the wrong channel or a debug build in the release
+  channel. The same rules in the Node build script are tested.
+- Building on macOS or Windows.
+- Sign-in, readings, live updates or a rename with a real account.
+
+Known limits:
+
+- The Keystore library reports a failed file write as success. The vault
+  therefore keeps a seal file of its own in the app's private directory and
+  restores a stored session only if it matches the seal; removal removes the
+  seal first. A save whose write never reached the disk still looks
+  successful and is found missing at the next start. If Android loses the
+  Keystore key, sign-out still works, but nothing can be saved until the
+  app's data is cleared.
+- The Gradle distribution and the libraries Gradle resolves are not pinned by
+  checksum, and the libraries Gradle adds to the APK have no notices yet.
+  This repository distributes no APK.
+- The desktop notices are behind the desktop locks for a number of packages.
+  That predates the Android work.
+- The safeguards that no automated test covers are listed in the plan's
+  [Phase C as-built record](superpowers/plans/2027-01-01-android-app/phase-c-android-host.md#as-built).
+
 ## Resource measurement scope
 
 The implemented benchmark runner measures a fixed synthetic vehicle-state
@@ -161,8 +248,10 @@ The full process is in [acceptance](ACCEPTANCE.md); delivery details are in
 
 ## Phase II and other future work
 
-Android/iOS Tauri hosts, mobile lifecycle, device tests and app-store packaging
-are not implemented. Mobile will invoke the reused native Rust core, not host an
+An Android Tauri host exists in source and builds in CI, but it has never been
+started on an emulator or device; see "Android host" above. iOS, app-store
+packaging, device tests for Android and Android background collection are not
+implemented. The Android host invokes the reused native Rust core and hosts no
 Axum server. Persistent vehicle history, collection/retention controls, exports
 and a remote auto-updater are not implemented.
 

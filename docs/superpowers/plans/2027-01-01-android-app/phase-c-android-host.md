@@ -10,7 +10,7 @@
 
 **Spec:** [`docs/superpowers/specs/2027-01-01-android-app-design.md`](../../specs/2027-01-01-android-app-design.md) · **Index:** [`2027-01-01-android-app.md`](../2027-01-01-android-app.md)
 
-> **Before Task 5:** read [Carried forward from the Phase A reviews](../2027-01-01-android-app.md#carried-forward-from-the-phase-a-reviews) and [from the Phase B reviews](../2027-01-01-android-app.md#carried-forward-from-the-phase-b-reviews) in the index. They list decisions and one correction that the reviews left for this phase.
+> **Status: implemented, except Task 7, Step 8.** Tasks 5 to 8 and an added Task 5a are done and reviewed. A development APK builds in CI; the app has never been started on an emulator or device. The committed code supersedes the code blocks in this file; do not copy from them. [As built](#as-built) lists what changed.
 
 ## Global Constraints
 
@@ -83,7 +83,7 @@ Task 8 workflow.
 On Linux, install the headers Tauri's runtime crate needs even for tests:
 `sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev`.
 
-- [ ] **Step 1: Let build scripts run in another directory and build only the interface**
+- [x] **Step 1: Let build scripts run in another directory and build only the interface**
 
 <details>
 <summary><code>git diff -- scripts/lib/process.mjs scripts/build.mjs</code> (41 lines)</summary>
@@ -137,7 +137,7 @@ index bd07036..a88db9f 100644
 Run: `node scripts/build.mjs --ui-only`
 Expected: ends with `Interface bundle: ui/dist` and does not compile `rivian-host`.
 
-- [ ] **Step 2: Write the failing lock-parity test**
+- [x] **Step 2: Write the failing lock-parity test**
 
 <details>
 <summary><code>scripts/tests/lock-parity.test.mjs</code> (16 lines)</summary>
@@ -166,7 +166,7 @@ test('shared crates must resolve to the same versions in the desktop and mobile 
 Run: `node --test scripts/tests/lock-parity.test.mjs`
 Expected: FAIL with `Cannot find module` for `../lib/lock-parity.mjs`.
 
-- [ ] **Step 3: Implement lock parity**
+- [x] **Step 3: Implement lock parity**
 
 <details>
 <summary><code>scripts/lib/lock-parity.mjs</code> (62 lines)</summary>
@@ -272,7 +272,7 @@ main(() => {
 Run: `node --test scripts/tests/lock-parity.test.mjs`
 Expected: `pass 1`, `fail 0`.
 
-- [ ] **Step 4: Scaffold the mobile workspace**
+- [x] **Step 4: Scaffold the mobile workspace**
 
 <details>
 <summary><code>mobile/Cargo.toml</code> (35 lines)</summary>
@@ -481,7 +481,7 @@ npm install --prefix mobile
 
 Expected: `mobile/package-lock.json` exists, `node mobile/node_modules/@tauri-apps/cli/tauri.js --version` prints `tauri-cli 2.13.1`, and `mobile/icons/` contains only `icon.png`.
 
-- [ ] **Step 5: Seed the mobile lock from the desktop lock and align the two**
+- [x] **Step 5: Seed the mobile lock from the desktop lock and align the two**
 
 ```bash
 cp Cargo.lock mobile/Cargo.lock
@@ -501,7 +501,7 @@ node scripts/check-mobile-lock.mjs
 
 Expected: `Shared dependency versions match in Cargo.lock and mobile/Cargo.lock.` If the locks have moved since this plan was written, follow the commands the check prints instead of the three above.
 
-- [ ] **Step 6: Write the failing notices test, then the generator**
+- [x] **Step 6: Write the failing notices test, then the generator**
 
 <details>
 <summary><code>scripts/tests/android-notices.test.mjs</code> (39 lines)</summary>
@@ -697,7 +697,7 @@ In `docs/THIRD-PARTY-NOTICES.md`, add the rows for the three raised desktop pack
 
 </details>
 
-- [ ] **Step 7: Write the failing command tests**
+- [x] **Step 7: Write the failing command tests**
 
 Replace the empty `mobile/src/lib.rs` with only the module wiring:
 
@@ -942,7 +942,7 @@ fn live_mode_starts_signed_out_and_refuses_unconfirmed_changes() {
 Run: `node scripts/build.mjs --ui-only && cargo test --manifest-path mobile/Cargo.toml`
 Expected: FAIL to compile: `unresolved imports` of `COMMANDS`, `Service`, `configure`, `install`.
 
-- [ ] **Step 8: Implement the commands, the host and the Android bridge**
+- [x] **Step 8: Implement the commands, the host and the Android bridge**
 
 <details>
 <summary><code>mobile/src/commands.rs</code> (228 lines)</summary>
@@ -1334,7 +1334,7 @@ pub fn run() {
 
 </details>
 
-- [ ] **Step 9: Add the host verification script and run it**
+- [x] **Step 9: Add the host verification script and run it**
 
 <details>
 <summary><code>scripts/android-verify.mjs</code> (16 lines)</summary>
@@ -1363,7 +1363,7 @@ main(() => {
 Run: `node scripts/android-verify.mjs`
 Expected: `cargo test` reports `4 passed`; the run ends with `Mobile host checks passed on this host.`
 
-- [ ] **Step 10: Tie the interface route table to the native command list**
+- [x] **Step 10: Tie the interface route table to the native command list**
 
 Append to `ui/tests/host.test.ts`:
 
@@ -1384,7 +1384,7 @@ test('the interface route table and the native command list are the same set', (
 Run: `npm test --prefix ui && node --test scripts/tests/*.test.mjs && node scripts/verify.mjs`
 Expected: interface summary `tests 53`, `pass 53`; script tests pass; `Build and verification passed on this host.`
 
-- [ ] **Step 11: Commit**
+- [x] **Step 11: Commit**
 
 ```bash
 git add mobile scripts ui/tests/host.test.ts Cargo.lock docs/ANDROID-THIRD-PARTY-NOTICES.md docs/THIRD-PARTY-NOTICES.md docs/dependency-licenses
@@ -1404,12 +1404,12 @@ The existing vault tests cover the generation, timeout and cleanup logic with th
 in-memory test store on every platform. The Keystore calls themselves can only
 run on a device; they are exercised by the acceptance checklist in Phase E.
 
-- [ ] **Step 1: Confirm the existing vault tests pass before the change**
+- [x] **Step 1: Confirm the existing vault tests pass before the change**
 
 Run: `cargo test -p rivian-api vault`
 Expected: all vault tests pass.
 
-- [ ] **Step 2: Add the Android backend**
+- [x] **Step 2: Add the Android backend**
 
 <details>
 <summary><code>git diff -- crates/rivian-api/Cargo.toml crates/rivian-api/src/vault.rs</code> (161 lines)</summary>
@@ -1580,12 +1580,12 @@ index 52f076b..17f13d7 100644
 
 </details>
 
-- [ ] **Step 3: Verify desktop behavior is unchanged**
+- [x] **Step 3: Verify desktop behavior is unchanged**
 
 Run: `cargo fmt --all -- --check && cargo clippy -p rivian-api --all-targets -- -D warnings && cargo test -p rivian-api`
 Expected: `72 passed; 0 failed`. The desktop lock gains the Android-only packages as target-specific entries.
 
-- [ ] **Step 4: Refresh both locks and the notices**
+- [x] **Step 4: Refresh both locks and the notices**
 
 ```bash
 cargo metadata --manifest-path mobile/Cargo.toml --format-version 1 > /dev/null
@@ -1627,7 +1627,7 @@ In `docs/THIRD-PARTY-NOTICES.md`, add these rows in alphabetical position:
 
 </details>
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add crates/rivian-api Cargo.lock mobile/Cargo.lock docs/THIRD-PARTY-NOTICES.md docs/ANDROID-THIRD-PARTY-NOTICES.md docs/dependency-licenses
@@ -1655,7 +1655,7 @@ git commit -m "Store an opted-in session with Android Keystore on Android"
 
 Prerequisites on the build machine: JDK 21 (`JAVA_HOME`), Android SDK with Platform 37, Build-Tools, Platform-Tools and Command-line Tools (`ANDROID_HOME`), an NDK (`NDK_HOME`).
 
-- [ ] **Step 1: Generate the Android project and launcher icons**
+- [x] **Step 1: Generate the Android project and launcher icons**
 
 ```bash
 cd mobile
@@ -1666,7 +1666,7 @@ cd icons && rm -rf ios *.icns *.ico Square*.png StoreLogo.png 32x32.png 64x64.pn
 
 Expected: `Project generated successfully!`; `mobile/gen/android/app/src/main/java/org/myriviandata/app/MainActivity.kt` exists; launcher icons are written under `mobile/gen/android/app/src/main/res/mipmap-*`.
 
-- [ ] **Step 2: Add the launch-mode record, the shell plugin and the restart trampoline**
+- [x] **Step 2: Add the launch-mode record, the shell plugin and the restart trampoline**
 
 <details>
 <summary><code>mobile/gen/android/app/src/main/java/org/myriviandata/app/LaunchMode.kt</code> (28 lines)</summary>
@@ -1803,7 +1803,7 @@ class RestartActivity : Activity() {
 
 </details>
 
-- [ ] **Step 3: Replace the activity**
+- [x] **Step 3: Replace the activity**
 
 <details>
 <summary><code>mobile/gen/android/app/src/main/java/org/myriviandata/app/MainActivity.kt</code> (48 lines)</summary>
@@ -1861,7 +1861,7 @@ class MainActivity : TauriActivity() {
 
 </details>
 
-- [ ] **Step 4: Harden the manifest and resources**
+- [x] **Step 4: Harden the manifest and resources**
 
 <details>
 <summary><code>mobile/gen/android/app/src/main/AndroidManifest.xml</code> (49 lines)</summary>
@@ -1997,7 +1997,7 @@ rm -f mobile/gen/android/app/src/main/res/xml/file_paths.xml
 
 The manifest removes the generated `FileProvider`, the Android TV entries and any backup of app data, and adds the sample launcher alias and the restart activity.
 
-- [ ] **Step 5: Sign every build and separate the development channel**
+- [x] **Step 5: Sign every build and separate the development channel**
 
 <details>
 <summary><code>mobile/gen/android/app/build.gradle.kts</code> (71 lines)</summary>
@@ -2086,7 +2086,7 @@ Append to `mobile/gen/android/app/proguard-rules.pro`:
 -keep class org.myriviandata.app.ShellPlugin { *; }
 ```
 
-- [ ] **Step 6: Add the development key and build scripts**
+- [x] **Step 6: Add the development key and build scripts**
 
 <details>
 <summary><code>scripts/android-dev-key.mjs</code> (19 lines)</summary>
@@ -2154,7 +2154,7 @@ main(() => {
 
 </details>
 
-- [ ] **Step 7: Build the first APK**
+- [x] **Step 7: Build the first APK**
 
 ```bash
 node scripts/android-dev-key.mjs
@@ -2167,6 +2167,8 @@ Expected: `APK built.`; exactly one `.apk` whose name does not end in `-unsigned
 
 - [ ] **Step 8: Install and look at it on an emulator or device**
 
+> **Not done.** No emulator or device was available in Phase C, so the app has never been started. Task 9 begins with this check.
+
 ```bash
 "$ANDROID_HOME"/platform-tools/adb install mobile/gen/android/app/build/outputs/apk/universal/release/*.apk
 "$ANDROID_HOME"/platform-tools/adb shell am start -n org.myriviandata.app.dev/org.myriviandata.app.SampleLauncher
@@ -2174,7 +2176,7 @@ Expected: `APK built.`; exactly one `.apk` whose name does not end in `-unsigned
 
 Expected: the app opens with the **Offline demo** notice and fictional vehicles; the launcher shows **My Rivian Data Dev** and **My Rivian Data Dev (Sample)**. Tapping the other entry shows **Switch modes?** and **Restart** opens the sign-in form.
 
-- [ ] **Step 9: Commit**
+- [x] **Step 9: Commit**
 
 ```bash
 git add mobile/gen/android mobile/icons scripts/android-dev-key.mjs scripts/android-build.mjs
@@ -2191,7 +2193,7 @@ git commit -m "Add Android project, launcher entries, shell plugin and APK build
 - Consumes: `scripts/android-verify.mjs`, `scripts/android-dev-key.mjs`, `scripts/android-build.mjs`; the runner's `JAVA_HOME_21_X64`, `ANDROID_HOME` and `ANDROID_NDK_LATEST_HOME`.
 - Produces: the workflow **Verify My Rivian Data for Android**, extended in Phase D with packaging, the emulator smoke test and the artifact upload.
 
-- [ ] **Step 1: Add the workflow through the build step**
+- [x] **Step 1: Add the workflow through the build step**
 
 Create `.github/workflows/android.yml`. Phase D Task 9 appends the packaging, smoke-test and upload steps.
 
@@ -2241,7 +2243,7 @@ jobs:
 
 </details>
 
-- [ ] **Step 2: Push and read the run**
+- [x] **Step 2: Push and read the run**
 
 ```bash
 git add .github/workflows/android.yml
@@ -2250,3 +2252,201 @@ git push
 ```
 
 Expected: the **Verify My Rivian Data for Android** run passes through **Build the development APK**. This is the first proof of the NDK cross-compile and the Gradle and Kotlin build. Fix failures in the responsible task's files and push again. Record the run in `docs/STATUS.md` only after it is green.
+
+---
+
+## As built
+
+Tasks 5 to 8 were implemented on 2027-01-02, preceded by an added Task 5a, with a
+fresh subagent per task, a review after each task (most needed one or two fix
+rounds), and a review of the whole phase followed by a fix wave and two small
+follow-ups. The code blocks above are the plan as first written. The committed
+code supersedes them.
+
+**One step was not done: Task 7, Step 8 (install and look at it on an emulator
+or device).** No emulator or device was available. A development APK builds and
+is signed in CI, but the app has never been started, so everything below that
+concerns behavior on Android is unverified. Task 9 begins with the emulator.
+
+### Task 5a (added): shared-service hardening
+
+The Phase A and B reviews left decisions for a host that can open a second
+session and be suspended. They were settled in `crates/rivian-app` before the
+mobile host was written.
+
+- `authorize` returns the `Admission` under the same lock as the session check.
+  Both hosts take their admission from it.
+- Suspension is a state of the service. `suspend_telemetry` marks it and stops
+  the stream; `resume_telemetry` clears it and waits for an unfinished
+  suspension. A stream start while the app is hidden, or one admitted before a
+  suspension, answers 503 `telemetry_suspended`.
+- Stream starts take turns, so one request's cleanup cannot stop a stream that
+  another request started.
+- `with_wall_clock_limits()` makes the one-hour idle limit, the eight-hour
+  lifetime and the two-minute confirmation limit count the longer of monotonic
+  and wall-clock time, because a monotonic clock can stand still while a phone
+  sleeps. Only the mobile host turns it on; desktop is unchanged.
+- An expired session can still be ended by its own admission. Both hosts
+  authorize first, so this is reachable only by a request admitted just before
+  expiry; a test pins it.
+- One `release` helper returns a result after native work only if the session
+  and account connection still hold. It is tested with stand-ins.
+- `requests::parse` measures with a writer that stops at the limit.
+- `lib.rs` was split into `telemetry.rs` and `commands.rs` as a pure move.
+
+One timing-only difference reaches desktop: a stream start queued behind another
+whose session ends while it waits now answers 401 `session_required`, where the
+old timing could also give 401 `account_auth_required`. A replay of 4,881
+recorded requests against the desktop host gave identical API outcomes after
+each shared-crate change of this phase. The replay was run by hand; the probe
+is not in the repository.
+
+### Task 5: mobile host
+
+- **Defect in the plan's code:** Tauri creates a configured window before the
+  setup hook runs, so the page could have invoked a command before the service
+  existed. The `main` window has `"create": false`; `install_and_open` creates
+  it only after the service is managed. A test checks that order.
+- Window events go through one channel drained by one task (`lifecycle.rs`), so
+  suspend and resume reach the service in the order Android sent them.
+- Every installed service counts its limits by the wall clock too.
+- `connect-src` includes `'self'` (the Phase B correction), and a test pins the
+  whole policy.
+- The interface's route test compares each route's body flag with the Rust
+  command's signature, not only the names.
+- `about` needs no session, and a test asserts that the notices fit the About
+  panel.
+- **Added by the whole-phase review:** the WebView may only navigate within the
+  bundled interface's own origin (`navigation.rs`). Without this, the developer
+  view's external link would have replaced the app with a third-party page that
+  Back could not leave. The link now does nothing in the mobile app.
+- **Added by the whole-phase review:** the choice of sample or live service and
+  the parse of the Kotlin shell's reply are ordinary functions with tests.
+  Before, they compiled only for Android, and swapping the two modes would have
+  failed nothing.
+- The desktop lock was raised for three packages only (`hyper-util`,
+  `toml_datetime`, `toml_parser`). The commands the parity check printed would
+  also have changed unrelated `windows-sys` edges.
+- `mobile/.gitignore` ignores `/gen/schemas/` only; the Android project under
+  `gen/android` is tracked.
+
+### Task 6: Keystore backend and the seal
+
+The Android backend stores the opted-in session through
+`android-native-keyring-store` 2.0.0 as planned. The task review then found, in
+that library's source, that it discards the result of its file write. A removal
+could be reported as done while the stored session survived a restart and was
+restored at the next launch. The library cannot be corrected from outside
+without `unsafe` code or a patched copy, so the design changed:
+
+- **The seal.** The vault keeps a file of its own, holding a random value, in a
+  private directory the host supplies. It writes and removes that file with the
+  standard library and syncs it, so every failure is reported. The same value
+  is stored inside the encrypted session. A stored session is restored only if
+  the two match. Saving writes the seal before the store; removal removes the
+  seal first and reports failure if it cannot.
+- On Android the vault never runs without a seal: with no private directory the
+  store is unavailable and sign-in stays memory-only. On desktop nothing
+  changes, and a test pins the stored format byte for byte.
+- `LiveClient::with_private_dir` and `AppService::live_in` carry the directory;
+  the mobile host passes Tauri's app data directory in live mode. The sample
+  entry never resolves it.
+- The desktop lock gained 20 packages that only the Android target uses. None
+  is linked into the desktop binary on any desktop platform.
+
+Limits of the seal: a save whose store write never reached the disk still looks
+successful and is found missing at the next launch. If Android loses the
+Keystore key, sign-out works but nothing can be saved until the app's data is
+cleared. A directory in the seal's place cannot be repaired inside the app.
+
+### Task 7: Android project and Kotlin shell
+
+- **Defect in the plan's code:** `RestartActivity.restart` called
+  `finishAndRemoveTask()` and so removed the restart activity it had just
+  started. The call is gone; the restart activity ends the old process and
+  starts the chosen entry in a cleared task.
+- The **Switch modes?** prompt is also offered when the activity is recreated
+  through the other launcher entry, and only one prompt is shown at a time.
+- `closeApp` finishes the activity that is current, not the first one created.
+- **Signing.** `keystore.properties` carries `channel=`. Gradle and
+  `scripts/android-build.mjs` both refuse a key whose channel is not the
+  build's, so a release-channel build cannot be signed with the throwaway
+  development key. The development-key script refuses to overwrite a file it
+  did not create. Debug builds are refused in the release channel.
+- Light system bars, with a visible navigation scrim for Android 7.
+- Unused template resources were removed; `*.jks`, `*.keystore` and `/.kotlin`
+  are ignored.
+
+### Task 8: workflow
+
+- The workflow also checks that exactly one APK came out and that `apksigner`
+  verifies it.
+- The `@tauri-apps/api` update is held back for minor and major versions only.
+- The workflow's Rust version is in the toolchain pin list, so a toolchain
+  bump rewrites it with the others.
+
+### Whole-phase review and fix waves
+
+The review found no Critical issue. Besides the two additions under Task 5, the
+fix wave added tests for safeguards that could be deleted without a test
+failing: a reload recovers the same session; every command with a body refuses
+an unknown field; nothing but the fixed commands answers, and only in the main
+window and from the bundled origin; closing the app ends the session; the rule
+that reports an unknown outcome for a change that may have been sent; the
+seal's sync steps and file mode. It listed `@tauri-apps/cli` and its eleven
+per-platform packages in the Android notices and made the notices header say
+what the index leaves out. It moved the signing rules of the two scripts into
+one tested helper (`scripts/lib/android-signing.mjs`), which also refuses a key
+file with more than one `channel` line. The build script now refuses unknown
+arguments and an unknown channel, marks the stamped revision `-dirty` when
+tracked files have uncommitted changes, and refuses such a tree in the release
+channel. The development key's password no longer appears on a command line.
+
+The fix wave was reviewed in turn and approved. A second, small wave closed
+that review's minor findings: the refusal for a vehicle or resource the account
+does not own is tested through a private mapping in `error.rs`; a source-text
+check fails if the window is built without the navigation guard; the signing
+helper refuses key files that Java's `Properties` would read differently; the
+notices index keeps LF line endings on every checkout.
+
+Two older tests that depend on timing failed once each in CI during this phase.
+Neither had been changed by it, and both now assert what they asserted before:
+
+- On Linux, `dropping_write_after_native_io_completes_removes_unaccepted_secret`
+  asserted that the first poll of a vault write is pending, which nothing
+  guaranteed. The test now holds the vault's gate during that poll. The
+  production code is unchanged.
+- On Windows, the installer lifecycle test gave a freshly compiled fixture the
+  three-second deadline that only its hang case is meant to measure. The case
+  that expects an exit code now allows 60 seconds for the fixture to start.
+
+### Not covered by any automated test
+
+- Anything in Kotlin, the manifest or Gradle, including the Gradle checks on
+  the signing channel. CI has built them, in the development channel only.
+- That Android's pause and resume events reach the service (the two event arms
+  compile only for mobile), and that `suspend_telemetry` reaches the real
+  stream stop.
+- That each signed-in operation goes through `release`, the call to the
+  unknown-outcome rule and the last session check in `execute_command`, the
+  expiry sweep in `prepare_command`, and the stream wiring. They need a
+  stand-in for the signed-in client.
+- That `open_session` passes the private directory on (running it opens the
+  real credential store), the lock that serializes session opening, and the
+  task that sweeps expired sessions.
+- That the navigation guard works in a window: the mock runtime drops the
+  handler. The tests cover the guard's decision, and a source-text check
+  covers that the window is built with it.
+- Two of the seal's sync tests run on Linux only. They show that each sync is
+  made, not that a disk obeyed it.
+
+### Left for later phases
+
+The index lists these under
+[Carried forward from the Phase C reviews](../2027-01-01-android-app.md#carried-forward-from-the-phase-c-reviews),
+together with the items from the Phase A and B tables that are still open.
+They include two defects in the Phase D plan, the missing Gradle integrity pin,
+notices for what Gradle adds to the APK, and the device checks.
+
+**Verification:** recorded in [`docs/STATUS.md`](../../../STATUS.md) under
+"Android host".
