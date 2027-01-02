@@ -118,7 +118,7 @@ export function startHere({ version, revision, channel, apk, certificate, apache
     'Passwords are never saved. Remember sign-in is optional and uses Android Keystore.',
     channel === 'release'
       ? 'Install only when the signer certificate matches the fingerprint published by the maintainer through a separate trusted channel.'
-      : 'Each development build has a new key. Uninstall an earlier development build before installing this one.',
+      : 'Development builds seldom share a key. Uninstall an earlier development build before installing this one.',
     'Unofficial and unaffiliated with Rivian. Real-account compatibility is unverified; see docs/STATUS.md in the source archive.', '',
     'GPL-3.0-only; the license is in LICENSE. The corresponding source is in source.tar.gz.',
     'Third-party notices are in ANDROID-THIRD-PARTY-NOTICES.md and THIRD-PARTY-NOTICES.md. The license',
