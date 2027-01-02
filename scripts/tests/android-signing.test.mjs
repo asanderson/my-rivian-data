@@ -25,6 +25,41 @@ test('the key channel is read from exactly one line, as Gradle reads it', () => 
   }
 });
 
+test('a properties text that Java would read differently is refused', () => {
+  const unclear = /keystore\.properties has a backslash in a key or at the end of a line/;
+  for (const text of [
+    'channel=development\nchann\\u0065l=release\n', // Gradle reads the channel release.
+    'x=1\\\nchannel=development\n', // Gradle reads no channel.
+    'x=1\\\r\nchannel=development\r\n',
+    'chan\\\nnel=release\n',
+    '  ch\\annel : release\n',
+    'a\\=b=c\n',
+    'password=x\\\\\\\nchannel=release\n', // Three backslashes: one escaped, one that continues.
+    'channel=development\\',
+  ]) {
+    assert.throws(() => keystoreChannel(text), unclear, JSON.stringify(text));
+    assert.throws(() => requireDevelopmentKey(text), unclear);
+    assert.throws(() => requireMatchingChannel(text, 'development'), unclear);
+  }
+  // In a value, or in a comment, a backslash changes neither the keys nor the lines.
+  for (const line of ['password=a\\b', 'password = \\=a', 'storeFile=C:\\\\keys\\\\a.jks', 'password=x\\\\', '# C:\\keys\\', '! a\\b=c']) {
+    assert.equal(keystoreChannel(`${line}\nchannel=release\n`), 'release', line);
+  }
+  // An escape in the channel's own value is not decoded, so it names no channel.
+  assert.throws(() => requireMatchingChannel('channel=\\u0072elease\n', 'release'), /They must match/);
+  // Java does not end a line at U+2028.
+  assert.throws(() => keystoreChannel('channel=development\nchannel=release\u2028\n'), duplicate);
+});
+
+test('the key files this project writes are accepted', () => {
+  // As scripts/android-dev-key.mjs writes it, on Windows and elsewhere.
+  for (const store of ['C:/Users/owner/AppData/Local/Temp/my-rivian-data-dev-key-a/development.jks', '/tmp/my-rivian-data-dev-key-a/development.jks']) {
+    requireDevelopmentKey(`storeFile=${store}\npassword=${'0a'.repeat(24)}\nkeyAlias=development\nchannel=development\n`);
+  }
+  // A release file has the same four keys; its password is the maintainer's.
+  requireMatchingChannel('storeFile=/home/runner/work/_temp/release.jks\npassword=p\\\\w=1:2 #!\nkeyAlias=release\nchannel=release\n', 'release');
+});
+
 test('a key signs only the channel it names', () => {
   for (const channel of ['development', 'release']) requireMatchingChannel(properties(`channel=${channel}`), channel);
   assert.throws(() => requireMatchingChannel(properties('channel=release'), 'development'),

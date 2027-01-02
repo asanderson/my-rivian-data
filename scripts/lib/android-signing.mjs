@@ -3,11 +3,17 @@
 
 /**
  * The `channel` of a keystore.properties text, or undefined without one. Gradle
- * takes the last of several lines, so more than one is refused here.
+ * reads the file with Java's `Properties`, which takes the last of several lines,
+ * decodes backslashes in keys and joins a line ending in one with the next. All
+ * three are refused here. A backslash elsewhere in a value is not decoded, so a
+ * channel written with one matches neither name.
  */
 export function keystoreChannel(text) {
-  const channels = text.split(/\r\n|\r|\n/)
-    .map(line => line.match(/^[ \t\f]*channel(?:[ \t\f]*[=:][ \t\f]*|[ \t\f]+|$)(.*)$/))
+  const lines = text.split(/\r\n|\r|\n/).filter(line => !/^[ \t\f]*[#!]/.test(line));
+  if (lines.some(line => /^[ \t\f]*[^=: \t\f]*\\/.test(line) || line.match(/\\*$/)[0].length % 2 === 1)) {
+    throw new Error('keystore.properties has a backslash in a key or at the end of a line, which Gradle would read differently. Write each setting on one plain line.');
+  }
+  const channels = lines.map(line => line.match(/^[ \t\f]*channel(?:[ \t\f]*[=:][ \t\f]*|[ \t\f]+|$)(.*)$/s))
     .filter(Boolean).map(match => match[1]);
   if (channels.length > 1) throw new Error('keystore.properties has more than one channel line. Keep exactly one.');
   return channels[0];
