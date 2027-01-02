@@ -69,7 +69,7 @@ def dataflow():
     d.box(630, 1445, 530, 215, "Owner readings + developer topics", "Poll native snapshots through a fixed command.\nMerge only newer source times per field.\nShow valid tire readings; missing stays unavailable.\nEach reading keeps its own reported time.\nNo personal-reading cache on disk.", fill=BLUE)
     d.arrow([(570, 1552), (630, 1552)])
     d.box(40, 1700, 1120, 190, "Disconnect, end or close", "Disconnect account and End session clear the account from memory, stop live updates and try to\ndelete the remembered sign-in. A failed deletion is reported.\nOnly Disconnect account also asks Rivian to end its session; that can fail, for example when offline.\nClose app clears native memory, ends the process and keeps a remembered sign-in.", fill=AMBER)
-    d.footer("Never observed: sign-in, reads, rename or live updates with a real account; remembered sign-in; a physical device.")
+    d.footer("Never observed: a real account (sign-in, reads, rename, live updates), updates stopping on leaving, remembered sign-in, a physical device.")
     return d.save()
 
 
@@ -84,8 +84,8 @@ def build_pipeline():
 
     d.text(40, 492, "2  ANDROID APP", size=16, bold=True)
     d.box(40, 535, 335, 215, "Mobile host crate", "mobile/ (separate workspace)\nTauri commands + capability\nLinks rivian-app; no Axum\nCross-compiled with the NDK:\narm64-v8a, armeabi-v7a,\nx86_64", fill=GREEN)
-    d.box(435, 535, 330, 215, "Android project", "mobile/gen/android\nKotlin shell: launch mode,\nclose, restart.\nManifest: no cleartext traffic,\nno backup or device transfer.", fill=GREEN)
-    d.box(825, 535, 335, 215, "Signed APK", "Development channel:\nthrowaway key valid 30 days,\n.dev application ID.\nThere is no unsigned path;\na key signs only the channel\nit names.", fill=AMBER)
+    d.box(435, 535, 330, 215, "Android project", "mobile/gen/android\nKotlin shell: launch mode,\nclose, restart.\nPackaged manifest: no\ncleartext traffic, no backup\nor device transfer.", fill=GREEN)
+    d.box(825, 535, 335, 215, "Signed APK", "Development channel:\nthrowaway key valid 30 days,\n.dev application ID.\nThere is no unsigned path; in\ndelivered builds a key signs\nonly the channel it names.", fill=AMBER)
     d.arrow([(375, 642), (435, 642)])
     d.arrow([(765, 642), (825, 642)])
 
@@ -94,24 +94,24 @@ def build_pipeline():
     d.box(630, 840, 530, 265, "Delivery bundle · CI artifact, kept 7 days", "APK, SHA256SUMS and START-HERE.txt\nBUILD.json: revision, APK SHA-256, signer digest,\nlock checksums, tool versions, ABIs\nSPDX + CycloneDX SBOMs\nThird-party notices + GPLv3 license\nCorresponding source archive\nUploaded only when every check passed", fill=BLUE)
     d.arrow([(570, 972), (630, 972)])
     d.text(40, 1129, "Observed in GitHub Actions: this build on a clean runner; the smoke test on an Android 15 emulator, no account.", size=17)
-    d.box(40, 1175, 1120, 115, "Release candidates · none exist, and the release workflow has never run", "Design: started by hand in a protected environment; fails before building if a signing input is missing;\nsigns the checksum manifest; publishes nothing. There is no maintainer key yet.", fill=AMBER, dashed=True)
+    d.box(40, 1175, 1120, 115, "Release candidates · none exist, and the Android release workflow has never run", "Design: started by hand in a protected environment; fails before building if a signing input is missing;\nsigns the checksum manifest; publishes nothing. There is no maintainer key yet.", fill=AMBER, dashed=True)
     d.box(40, 1310, 1120, 90, "Nothing is published", "No store upload, tag or release. A checksum detects changes; only a known signer certificate identifies a publisher.", fill=AMBER, dashed=True)
     d.footer("Never observed: a physical device, a real Rivian account, or a release candidate.")
     return d.save()
 
 
 def installation():
-    d = Diagram("android-installation.png", "Install and start on Android", "You need a GitHub account to download the app. A computer is the practical way to check it.", height=1390, kicker=KICKER)
+    d = Diagram("android-installation.png", "Install and start on Android", "You need a GitHub account to download the app. A computer is the practical way to check it.", height=1415, kicker=KICKER)
     d.text(40, 162, "INSTALL", size=16, bold=True)
     d.box(40, 205, 335, 265, "1  Get the bundle", "Sign in to GitHub. Download\nthe Android artifact from a\nsuccessful Actions run; it is\nkept for 7 days.\nExtract the ZIP. It holds the\nAPK, START-HERE.txt,\nchecksums, notices and source.", fill=BLUE)
     d.box(435, 205, 330, 265, "2  Check the file", "On a computer, compare the\nAPK’s SHA-256 with\nSHA256SUMS. Then copy the\nAPK to your device.\nSTART-HERE.txt shows the\nsigner digest; it is a throwaway\nkey and names no publisher.", fill=GREEN)
-    d.box(825, 205, 335, 265, "3  Allow this install", "Open the APK on the device.\nAndroid 8 or newer: allow\ninstalls from that one app\n(Files or browser).\nAndroid 7: turn on Unknown\nsources, for all apps. Install,\nthen turn it off again.", fill=AMBER)
+    d.box(825, 205, 335, 265, "3  Allow this install", "Open the APK on the device.\nAndroid 8 or newer: allow\ninstalls from that one app\n(Files or browser).\nAndroid 7: turn on Unknown\nsources, for all apps.\nOn both: choose Install, then\nturn the permission off again.", fill=AMBER)
     d.arrow([(375, 337), (435, 337)])
     d.arrow([(765, 337), (825, 337)])
 
     d.text(40, 517, "START", size=16, bold=True)
     d.box(40, 560, 335, 240, "4  Open the app", "My Rivian Data Dev:\nyour Rivian account.\nMy Rivian Data Dev (Sample):\nfictional vehicles, no sign-in.\nNo terminal, browser page\nor launch link.", fill=BLUE)
-    d.box(435, 560, 330, 240, "5  Sign in", "Enter your Rivian email and\npassword; complete verification\nif asked. Passwords are never\nsaved. Remember sign-in is\noptional.", fill=GREEN)
+    d.box(435, 560, 330, 240, "5  Sign in", "Using the Sample entry?\nSkip this step.\nEnter your Rivian email and\npassword; complete verification\nif asked. Passwords are never\nsaved. Remember sign-in is\noptional.", fill=GREEN)
     d.box(825, 560, 335, 240, "6  Use your data", "Choose a vehicle. Overview,\nCharging, Vehicle health and\nLocation. Start live updates\nif you want them; they stop\nwhen you leave the app.\nDeveloper tools are separate.", fill=BLUE)
     d.arrow([(375, 680), (435, 680)])
     d.arrow([(765, 680), (825, 680)])
@@ -119,8 +119,8 @@ def installation():
     d.text(40, 847, "KEEP, UPDATE OR REMOVE", size=16, bold=True)
     d.box(40, 890, 530, 215, "Update", "Android updates the app only if the new APK has\nthe same signing key and no lower version code.\nEach GitHub Actions run makes a new key, so\nuninstall the earlier development build first.\nUninstalling also removes remembered sign-in.\nThere is no automatic updater.", fill=GREEN)
     d.box(630, 890, 530, 215, "Finish or remove", "Disconnect account and End session try to\nremove a remembered sign-in, and tell you if\nthat fails. Close app keeps it.\nUninstall removes the app and the data it\nstored on the device.", fill=BLUE)
-    d.box(40, 1140, 1120, 165, "Limits", "Only development builds are offered. They identify no publisher and install as a separate app, named “Dev”.\nThere is no release candidate yet, and no published signer digest to compare with.\nNeeds Android 7.0 or newer and Android System WebView 116 or newer; the app says so if WebView is too old.\nInstalled and opened only on an Android 15 emulator so far, without a Rivian account.", fill=AMBER, dashed=True)
-    d.footer("Not yet tried: these steps by a person, a physical device, a real Rivian account. No app store listing is provided.")
+    d.box(40, 1140, 1120, 190, "Limits", "Only development builds are offered. They identify no publisher and install as a separate app, named “Dev”.\nThere is no release candidate yet, and no published signer digest to compare with.\nNeeds Android 7.0 or newer and Android System WebView 116 or newer.\nIf the app asks for a newer WebView or does not start, update Android System WebView.\nInstalled and opened only on an Android 15 emulator so far, without a Rivian account.", fill=AMBER, dashed=True)
+    d.footer("Not yet tried: these steps by a person, a physical device, a real Rivian account, live updates, remembered sign-in. No app store listing.")
     return d.save()
 
 

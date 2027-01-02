@@ -31,15 +31,17 @@ per-field source freshness and show tire pressure only with a valid reading.
 Missing data stays unavailable; failed live requests never become demo samples.
 
 Account tokens stay native, in memory by default. Remember sign-in requires explicit
-owner opt-in and uses Linux Secret Service, macOS Keychain or Windows Credential
-Manager; passwords are never saved. Restored sessions recheck identity and ownership.
-`--session-only` disables remembered-entry reads and writes. Close app or ordinary
-process exit preserves prior opted-in sessions; End session or Disconnect account
-attempts vault deletion and reports deletion failures separately.
+owner opt-in and uses Linux Secret Service, macOS Keychain, Windows Credential
+Manager or Android Keystore; passwords are never saved. Restored sessions recheck
+identity and ownership. On desktop, `--session-only` disables remembered-entry reads
+and writes. Close app or ordinary process exit preserves prior opted-in sessions;
+End session or Disconnect account attempts vault deletion and reports deletion
+failures separately.
 
-Portable archives and native desktop packaging are implemented: Linux DEB/RPM,
-macOS app/DMG and Windows NSIS installer. Development delivery is unsigned; release
-signing and notarization require external credentials and verified evidence.
+Portable archives and native desktop packaging are implemented: Linux DEB/RPM, macOS
+app/DMG and Windows NSIS installer. Desktop development delivery is unsigned. The
+Android development APK is signed with a throwaway key that identifies no publisher.
+Release signing and notarization require external credentials and verified evidence.
 Real-account acceptance, cross-OS owner acceptance, signing and independent
 Anthropic acceptance remain unverified. The Android app invokes native Rust through
 Tauri without an Axum server on the phone; device and real-account acceptance are
