@@ -96,14 +96,14 @@ pub fn install<R: Runtime>(app: &AppHandle<R>, service: Service) {
 /// The one start order: manage the service first, then create the window the
 /// configuration describes (`create: false` keeps Tauri from doing it earlier),
 /// so the page can never invoke a command before its service exists. The window
-/// stays on the bundled interface and refuses every other page.
+/// stays on the bundled interface: see `navigation` for what its guard refuses.
 pub fn install_and_open<R: Runtime>(app: &AppHandle<R>, service: Service) -> tauri::Result<()> {
     install(app, service);
     let window = &app.config().app.windows[0];
     let use_https_scheme = window.use_https_scheme;
     tauri::WebviewWindowBuilder::from_config(app, window)?
-        // The mock runtime drops this handler, so no test can tell whether it
-        // is set here. The tests cover its decision, `is_bundled_interface`.
+        // The mock runtime drops this handler, so the tests see that it is set
+        // here in the source only. They run its decision, `is_bundled_interface`.
         .on_navigation(move |url| {
             navigation::is_bundled_interface(url, navigation::HTTP_HOST, use_https_scheme)
         })

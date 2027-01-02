@@ -214,6 +214,27 @@ fn the_window_may_show_only_the_bundled_interface() {
     }
 }
 
+/// A source-text check: the mock runtime drops the navigation handler, so what
+/// the window is built with can only be read from the source.
+#[test]
+fn the_source_builds_the_window_with_the_navigation_guard() {
+    let source = include_str!("lib.rs");
+    let (_, start) = source.split_once("pub fn install_and_open").unwrap();
+    let (body, _) = start.split_once("\n}\n").unwrap();
+    let code: String = body
+        .lines()
+        .filter(|line| !line.trim_start().starts_with("//"))
+        .flat_map(str::split_whitespace)
+        .collect();
+    for part in [
+        "letwindow=&app.config().app.windows[0];",
+        "letuse_https_scheme=window.use_https_scheme;",
+        ".on_navigation(move|url|{navigation::is_bundled_interface(url,navigation::HTTP_HOST,use_https_scheme)}).build()?;",
+    ] {
+        assert!(code.contains(part), "missing from install_and_open: {part}");
+    }
+}
+
 /// The guard also sees the window's first page on a phone, so refusing that one
 /// would leave the app blank.
 #[test]

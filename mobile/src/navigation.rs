@@ -1,6 +1,8 @@
 //! Which pages the app's window may show: only the bundled interface. A page
 //! from anywhere else would fill an app that asks for account details, with no
-//! address bar to tell it apart and no way back.
+//! address bar to tell it apart and no way back. Tauri's runtime lets through a
+//! URL it cannot parse without asking this guard; the interface's own links all
+//! parse, and a page from any other origin is still refused every command.
 
 use tauri::Url;
 
