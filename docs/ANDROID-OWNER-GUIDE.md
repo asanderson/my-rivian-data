@@ -19,8 +19,8 @@ not been run.
 - A phone or tablet with **Android 7.0 or newer**.
 - **Android System WebView** (or Chrome) version **116 or newer**. Android uses it
   to show the app's pages. Update it from your app store before you start. On
-  Android 7, update Chrome; the last version made for Android 7 is 119, which is
-  new enough.
+  Android 7, update Chrome to the newest version offered. The last Chrome for
+  Android 7 is 119, which is new enough; a version below 116 is not.
 - A GitHub account, to download the app.
 - A computer, to check the download before you install it.
 
@@ -89,9 +89,8 @@ version and manufacturer. See [implementation status](STATUS.md).
 
    Choose **Install**. Android or Play Protect may warn about an app it does not
    know. Continue only if the checksum matched and you trust where you got the file.
-   In some countries, or with stricter security settings, Android may refuse an app
-   whose developer is not registered with Google. This guide does not cover that
-   case.
+   If Android refuses because the developer is not verified, see [Google's developer
+   verification](#googles-developer-verification).
 
    **Afterwards, turn the permission off again.** On Android 8 or newer, open
    **Settings → Apps → Special app access → Install unknown apps**, choose the file
@@ -113,6 +112,23 @@ version and manufacturer. See [implementation status](STATUS.md).
    sample data.
 
 6. **[Use your data](#use-your-data).**
+
+### Google's developer verification
+
+Google is introducing a rule that apps on certified Android devices with Android 8
+or newer must come from developers registered with Google. **This app's developer is
+not registered.** By [Google's pages](https://developer.android.com/developer-verification),
+read on 2 January 2027, the rule does not yet apply to an APK you install yourself.
+Google says it will reach all apps during 2027 and gives no date for this case.
+
+When the rule applies, Android will refuse this APK unless you do one of these:
+
+- First complete Google's one-time setup for installing apps from unverified
+  developers. It includes a one-day wait. Follow Google's own instructions.
+- Install the APK from a computer with `adb install`, a command from Google's
+  developer tools.
+
+None of this has been tried with this app.
 
 ## Sign in and privacy
 
@@ -194,7 +210,10 @@ stops the app in the background to free memory.
 with a new key, and Android updates an app only when the key is the same. So
 **uninstall the earlier development build first**, then install the newer one as
 above. Uninstalling also removes the app's data and any remembered sign-in. Android
-also refuses to install a lower version over a higher one.
+also refuses to install a lower version over a higher one. Where [Google's developer
+verification](#googles-developer-verification) applies, an app from an unregistered
+developer can be updated only while the setting from Google's one-time setup is on,
+or with `adb`.
 
 **Remove.** Choose **Disconnect account** first if you are signed in and want Rivian
 told. Then open **Settings → Apps → My Rivian Data Dev → Uninstall**. This removes
@@ -206,6 +225,7 @@ both entries, the app's data and any remembered sign-in from the device.
 | --- | --- |
 | Android says the app was not installed | Uninstall any earlier development build, check free storage space, then install again |
 | Android or Play Protect warns about the app | Continue only if the checksum matched and you trust where you got the file |
+| Android refuses to install the app because its developer is not verified | See [Google's developer verification](#googles-developer-verification) |
 | "This device needs a newer system WebView.", a note to update, or the app does not start | Update Android System WebView (or Chrome) from your app store, then open the app again |
 | "Switch modes?" | The app is running in the other mode. Choose **Restart** to switch or **Cancel** to stay |
 | "Your session has expired. Choose Open a new session to continue." | Choose **Open a new session** |
