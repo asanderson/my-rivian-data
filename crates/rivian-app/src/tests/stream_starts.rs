@@ -258,7 +258,13 @@ async fn a_start_whose_authority_lapsed_while_it_waited_fetches_nothing() {
                 stream.start("ahead")
             },
             || async { stream.stop("ahead") },
-            || ready(()),
+            // Runs after this request's last check, while it still holds the turn.
+            || async {
+                if matches!(lapse, Lapse::Expire) {
+                    let mut state = service.lock().unwrap();
+                    state.session.as_mut().unwrap().last_used.wall -= SESSION_IDLE;
+                }
+            },
         );
         let mut ahead = std::pin::pin!(ahead);
         let mut waiting = std::pin::pin!(start(&service, admission, &stream, "waiting"));
@@ -281,10 +287,9 @@ async fn a_start_whose_authority_lapsed_while_it_waited_fetches_nothing() {
             Lapse::Replace => {
                 open(&service, ());
             }
-            Lapse::Expire => {
-                let mut state = service.lock().unwrap();
-                state.session.as_mut().unwrap().last_used.wall -= SESSION_IDLE;
-            }
+            // Expired later, by the request ahead, so that the session is still
+            // there when the waiting request gets its turn.
+            Lapse::Expire => {}
         }
         finish.send(()).unwrap();
         let (_, waited) = tokio::join!(ahead, waiting);

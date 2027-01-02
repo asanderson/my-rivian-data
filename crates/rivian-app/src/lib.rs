@@ -225,9 +225,10 @@ impl<H> AppService<H> {
     }
 
     /// Also measure the session limits and the two minutes of a command
-    /// confirmation with the wall clock, for a host whose device can sleep while the process stays alive. A limit has passed when
-    /// either clock says so; a wall clock that moved backwards is ignored. It
-    /// applies to every clone of this service and cannot be turned off again.
+    /// confirmation with the wall clock, for a host whose device can sleep
+    /// while the process stays alive. A limit has passed when either clock says
+    /// so; a wall clock that moved backwards is ignored. It applies to every
+    /// clone of this service and cannot be turned off again.
     pub fn with_wall_clock_limits(self) -> Self {
         self.inner.wall_clock_limits.store(true, Ordering::SeqCst);
         self

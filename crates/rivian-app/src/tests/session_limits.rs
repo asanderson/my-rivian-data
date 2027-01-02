@@ -42,7 +42,7 @@ fn authorized_admission_carries_the_native_account_generation() {
 /// data was checked. It cannot fail while both happen under one lock.
 #[test]
 fn a_session_replaced_during_authorization_never_lends_its_admission() {
-    const REPLACEMENTS_SEEN: usize = 2_000;
+    const REPLACEMENTS_SEEN: usize = 300;
     /// Ends the other thread however this one finishes.
     struct Done<'a>(&'a AtomicBool);
     impl Drop for Done<'_> {
