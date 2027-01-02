@@ -88,6 +88,15 @@ pub fn install<R: Runtime>(app: &AppHandle<R>, service: Service) {
     });
 }
 
+/// The one start order: manage the service first, then create the window the
+/// configuration describes (`create: false` keeps Tauri from doing it earlier),
+/// so the page can never invoke a command before its service exists.
+pub fn install_and_open<R: Runtime>(app: &AppHandle<R>, service: Service) -> tauri::Result<()> {
+    install(app, service);
+    tauri::WebviewWindowBuilder::from_config(app, &app.config().app.windows[0])?.build()?;
+    Ok(())
+}
+
 #[cfg(target_os = "android")]
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -99,7 +108,7 @@ pub fn run() {
                 rivian_app::Mode::Demo => Service::demo(),
                 rivian_app::Mode::Live => Service::live(),
             };
-            install(app.handle(), service);
+            install_and_open(app.handle(), service)?;
             Ok(())
         })
         .run(tauri::generate_context!())

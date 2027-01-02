@@ -26,7 +26,8 @@ tauri = { version = "2.13", default-features = false, features = ["wry", "compre
 [dev-dependencies]
 tauri = { version = "2.13", default-features = false, features = ["test"] }
 
-# A separate workspace and lock file: the desktop lock, SBOMs and notices stay unchanged.
+# The desktop and mobile workspaces have separate lock files. Crates both hosts
+# share must resolve to the same versions: node scripts/check-mobile-lock.mjs.
 [workspace]
 
 [profile.release]

@@ -12,5 +12,5 @@ main(() => {
   // The notices check reads every locked package's published manifest.
   run('cargo', ['fetch', '--manifest-path', 'mobile/Cargo.toml', '--locked']);
   run(process.execPath, ['scripts/android-notices.mjs', '--check']);
-  console.log('\nMobile host checks passed on this host. APK builds and device checks are recorded in docs/STATUS.md.');
+  console.log('\nMobile host checks passed on this host. This script does not build an APK or run on a device.');
 });

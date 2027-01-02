@@ -1,23 +1,47 @@
 use crate::lifecycle::{Lifecycle, Visibility, follow};
-use crate::{COMMANDS, Service, configure, install};
+use crate::{COMMANDS, Service, configure, install_and_open};
 use serde_json::{Value, json};
 use std::time::Duration;
 use tauri::ipc::{CallbackFn, InvokeBody};
 use tauri::test::{INVOKE_KEY, MockRuntime, get_ipc_response, mock_builder};
 use tauri::webview::InvokeRequest;
-use tauri::{App, Manager, WebviewWindow, WebviewWindowBuilder};
+use tauri::{App, Manager, WebviewWindow};
 use tokio::sync::mpsc::unbounded_channel;
 
-fn start(service: Service) -> (App<MockRuntime>, WebviewWindow<MockRuntime>) {
+fn built() -> App<MockRuntime> {
     // The real configuration and capability file, so access control is enforced.
-    let app = configure(mock_builder())
+    configure(mock_builder())
         .build(tauri::generate_context!())
-        .unwrap();
-    install(app.handle(), service);
-    let window = WebviewWindowBuilder::new(&app, "main", Default::default())
-        .build()
-        .unwrap();
+        .unwrap()
+}
+
+/// Start the app in the order the phone does.
+fn start(service: Service) -> (App<MockRuntime>, WebviewWindow<MockRuntime>) {
+    let app = built();
+    install_and_open(app.handle(), service).unwrap();
+    let window = app.get_webview_window("main").unwrap();
     (app, window)
+}
+
+/// Tauri creates configured windows before the setup hook runs, so the page
+/// could invoke a command before the service exists.
+#[test]
+fn the_configuration_leaves_the_main_window_to_be_created_after_setup() {
+    let config: Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+    let windows = config["app"]["windows"].as_array().unwrap();
+    assert_eq!(windows.len(), 1);
+    assert_eq!(windows[0]["label"], "main");
+    assert_eq!(windows[0]["create"], false);
+}
+
+#[test]
+fn starting_installs_the_service_and_then_creates_the_main_window() {
+    let app = built();
+    assert!(app.get_webview_window("main").is_none());
+    assert!(app.try_state::<Service>().is_none());
+    install_and_open(app.handle(), Service::demo()).unwrap();
+    assert!(app.try_state::<Service>().is_some());
+    assert!(app.get_webview_window("main").is_some());
 }
 
 /// The origin Tauri serves the bundled interface from on this platform.
@@ -152,6 +176,23 @@ fn commands_need_a_local_session_and_sample_mode_never_signs_in() {
             call(&window, command, None).unwrap_err()["code"],
             "demo_mode"
         );
+    }
+    let rename = json!({"operation_id": "rename-vehicle", "variables": {"vehicle_id": vehicle, "name": "Adventure truck"}});
+    for (command, body) in [
+        ("account_remember", json!({"remember": true})),
+        ("account_otp", json!({"code": "123456"})),
+        ("account_resend", json!({})),
+        ("account_logout", json!({})),
+        ("telemetry_start", json!({"vehicle_id": vehicle})),
+        ("telemetry_stop", json!({})),
+        ("prepare_command", rename),
+        (
+            "execute_command",
+            json!({"confirmation_id": "0".repeat(64)}),
+        ),
+    ] {
+        let refused = call(&window, command, Some(body)).unwrap_err();
+        assert_eq!(refused["code"], "demo_mode", "{command}: {refused}");
     }
 }
 
@@ -333,14 +374,19 @@ fn the_installed_app_passes_window_events_to_the_service() {
 }
 
 /// Tauri compiles these window events for mobile targets only, so no host
-/// build can run the handler. Its two arms are checked in the source instead.
+/// build can run the handler. Its two arms and the call that forwards them are
+/// checked in the source instead.
 #[test]
 fn both_mobile_window_events_are_forwarded() {
     let source = include_str!("lib.rs");
     for arm in [
         "tauri::WindowEvent::Suspended => Visibility::Hidden,",
         "tauri::WindowEvent::Resumed => Visibility::Shown,",
+        "lifecycle.notify(visibility);",
     ] {
-        assert!(source.contains(arm), "missing window event arm: {arm}");
+        assert!(
+            source.contains(arm),
+            "missing from the window handler: {arm}"
+        );
     }
 }
