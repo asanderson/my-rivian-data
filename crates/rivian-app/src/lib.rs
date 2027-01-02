@@ -9,18 +9,19 @@
 //! one-use confirmations and telemetry orchestration. It never holds a host's
 //! transport secrets except as opaque data checked under the session lock.
 
+mod commands;
 mod confirmations;
 mod error;
 pub mod requests;
+mod telemetry;
 
 pub use error::{ErrorKind, ServiceError};
 
 use confirmations::Confirmations;
 use rivian_api::LiveClient;
-use rivian_api::telemetry::{ConnectionState, TelemetryService};
+use rivian_api::telemetry::TelemetryService;
 use serde::Serialize;
 use serde_json::{Value, json};
-use std::future::Future;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
@@ -124,14 +125,6 @@ impl<H> Drop for Session<H> {
             client.revoke();
         }
     }
-}
-
-fn telemetry_suspended() -> ServiceError {
-    ServiceError::new(
-        ErrorKind::Unavailable,
-        "telemetry_suspended",
-        "Live updates stopped because the app left the foreground. Start them again.",
-    )
 }
 
 /// 256 random bits as lowercase hexadecimal.
@@ -547,245 +540,6 @@ impl<H> AppService<H> {
             .map_err(ServiceError::from_upstream)?;
         self.still_open(admission)?;
         Ok(json!(result))
-    }
-
-    pub async fn telemetry_start(
-        &self,
-        admission: Admission,
-        vehicle_id: &str,
-    ) -> Result<Value, ServiceError> {
-        let (client, telemetry, epoch) = self.native(admission)?;
-        self.guarded_start(
-            admission,
-            async {
-                client
-                    .subscription_credentials_at_epoch(vehicle_id, epoch)
-                    .await
-                    .map_err(ServiceError::from_upstream)
-            },
-            |credentials| async {
-                telemetry
-                    .start(credentials)
-                    .await
-                    .map_err(ServiceError::from_upstream)
-            },
-            || telemetry.stop(),
-        )
-        .await?;
-        Ok(json!(telemetry.snapshot().await))
-    }
-
-    /// The order every stream start follows. The caller supplies the I/O, so
-    /// the order is tested without a network: fetch credentials, check the
-    /// local session again, start. A host suspension after the request was
-    /// admitted never leaves a stream running.
-    async fn guarded_start<C, CF, S, SF, T, TF>(
-        &self,
-        admission: Admission,
-        credentials: CF,
-        start: S,
-        stop: T,
-    ) -> Result<(), ServiceError>
-    where
-        CF: Future<Output = Result<C, ServiceError>>,
-        S: FnOnce(C) -> SF,
-        SF: Future<Output = Result<(), ServiceError>>,
-        T: FnOnce() -> TF,
-        TF: Future<Output = ()>,
-    {
-        let credentials = credentials.await?;
-        // The local session may have ended or expired while credentials were fetched.
-        self.still_open(admission)?;
-        if self.suspended_since(admission)? {
-            return Err(telemetry_suspended());
-        }
-        start(credentials).await?;
-        if self.suspended_since(admission)? {
-            stop().await;
-            return Err(telemetry_suspended());
-        }
-        self.still_open(admission)
-    }
-
-    /// Whether the host suspended the interface after this request was admitted.
-    fn suspended_since(&self, admission: Admission) -> Result<bool, ServiceError> {
-        let state = self.lock()?;
-        state
-            .session
-            .as_ref()
-            .filter(|session| session.id == admission.session)
-            .map(|session| session.suspensions != admission.suspensions)
-            .ok_or_else(ServiceError::unauthorized)
-    }
-
-    pub async fn telemetry_stop(&self, admission: Admission) -> Result<Value, ServiceError> {
-        let (client, telemetry, epoch) = self.native(admission)?;
-        if client.authorization_epoch() != epoch {
-            return Err(ServiceError::account_changed());
-        }
-        telemetry
-            .stop_at_epoch(epoch)
-            .await
-            .map_err(ServiceError::from_upstream)?;
-        self.still_open(admission)?;
-        Ok(json!(telemetry.snapshot().await))
-    }
-
-    pub async fn telemetry_snapshot(&self, admission: Admission) -> Result<Value, ServiceError> {
-        let (client, telemetry, _) = self.native(admission)?;
-        let snapshot = telemetry.snapshot().await;
-        if let Some(source_epoch) = snapshot.authorization_epoch {
-            if client.authorization_epoch() != source_epoch {
-                // A delayed poll must neither return an earlier account's readings
-                // nor stop or invalidate a newer connection.
-                self.still_open(admission)?;
-                return Ok(json!({
-                    "state": "stopped", "vehicle_id": null, "compatibility": "unverified",
-                    "readings": null, "raw_topics": [], "error_code": "session_revoked",
-                }));
-            }
-            if snapshot.state == ConnectionState::AuthenticationRequired
-                && snapshot.error_code == Some("account_auth_required")
-            {
-                client.require_sign_in_at_epoch(source_epoch).await;
-            }
-        }
-        self.still_open(admission)?;
-        Ok(json!(snapshot))
-    }
-
-    /// Host lifecycle hook: the interface is no longer visible, so stop the
-    /// selected-vehicle stream, including one whose start is still in flight.
-    /// Not an owner request, so it needs no admission.
-    pub async fn suspend_telemetry(&self) {
-        let telemetry = self.lock().ok().and_then(|mut state| {
-            state.session.as_mut().map(|session| {
-                session.suspensions = session.suspensions.wrapping_add(1);
-                session.telemetry.clone()
-            })
-        });
-        if let Some(telemetry) = telemetry {
-            telemetry.stop().await;
-        }
-    }
-
-    /// Resolve an exact reviewed document to an existing fixed operation.
-    pub fn admit_document(
-        &self,
-        admission: Admission,
-        endpoint: &str,
-        operation_name: &str,
-        document: &str,
-        variables: &Value,
-    ) -> Result<Value, ServiceError> {
-        self.native(admission)?;
-        let operation_id = rivian_core::live::admit_document(endpoint, operation_name, document)
-            .ok_or_else(ServiceError::invalid)?;
-        if !rivian_core::live::validate_request(&operation_id, variables).valid {
-            return Err(ServiceError::invalid());
-        }
-        Ok(json!({
-            "admitted": true,
-            "requires_confirmation": rivian_core::live::requires_confirmation(&operation_id),
-            "operation_id": operation_id,
-            "variables": variables,
-        }))
-    }
-
-    pub async fn prepare_command(
-        &self,
-        admission: Admission,
-        operation_id: &str,
-        variables: &Value,
-    ) -> Result<Value, ServiceError> {
-        let (client, _, epoch) = self.native(admission)?;
-        if !rivian_core::live::requires_confirmation(operation_id)
-            || !rivian_core::live::validate_request(operation_id, variables).valid
-        {
-            return Err(ServiceError::invalid());
-        }
-        let vehicle = variables
-            .get("vehicle_id")
-            .and_then(Value::as_str)
-            .ok_or_else(ServiceError::invalid)?;
-        client
-            .check_vehicle_access_at_epoch(vehicle, epoch)
-            .await
-            .map_err(ServiceError::from_upstream)?;
-        self.still_open(admission)?;
-        let id = random_secret().map_err(|_| ServiceError::internal())?;
-        let mut state = self.lock()?;
-        let session = state
-            .session
-            .as_mut()
-            .filter(|session| session.id == admission.session)
-            .ok_or_else(ServiceError::unauthorized)?;
-        if !session.confirmations.issue(
-            id.clone(),
-            operation_id.to_owned(),
-            variables.clone(),
-            epoch,
-            Instant::now(),
-        ) {
-            return Err(ServiceError::new(
-                ErrorKind::RateLimited,
-                "confirmation_limit",
-                "Too many pending changes. Wait two minutes before preparing another change.",
-            ));
-        }
-        Ok(json!({
-            "confirmation_id": id, "operation_id": operation_id,
-            "variables": variables, "expires_in_seconds": 120,
-        }))
-    }
-
-    pub async fn execute_command(
-        &self,
-        admission: Admission,
-        confirmation_id: &str,
-    ) -> Result<Value, ServiceError> {
-        let (client, _, epoch) = self.native(admission)?;
-        if confirmation_id.len() != 64 {
-            return Err(ServiceError::invalid());
-        }
-        let ticket = {
-            let mut state = self.lock()?;
-            state
-                .session
-                .as_mut()
-                .filter(|session| session.id == admission.session)
-                .ok_or_else(ServiceError::unauthorized)?
-                .confirmations
-                .consume(confirmation_id, epoch, Instant::now())
-                .ok_or(ServiceError::new(
-                    ErrorKind::Invalid,
-                    "confirmation_expired",
-                    "Review the change again. Its confirmation expired, was already used, or belongs to an earlier account connection.",
-                ))?
-        };
-        let data = client
-            .execute_confirmed(&ticket.operation_id, &ticket.variables, ticket.epoch)
-            .await
-            .map_err(|error| {
-                if matches!(
-                    error.code(),
-                    "command_outcome_unknown"
-                        | "upstream_unavailable"
-                        | "upstream_error"
-                        | "upstream_schema"
-                        | "response_too_large"
-                ) {
-                    ServiceError::new(
-                        ErrorKind::Upstream,
-                        "command_outcome_unknown",
-                        "The change's outcome could not be confirmed. Check the vehicle name before preparing another change; it will not be retried automatically.",
-                    )
-                } else {
-                    ServiceError::from_upstream(error)
-                }
-            })?;
-        self.still_open(admission)?;
-        Ok(json!({"mode": "live", "data": data}))
     }
 
     /// End the local session, clear native account state and attempt to remove
