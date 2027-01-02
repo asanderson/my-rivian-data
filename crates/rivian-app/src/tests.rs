@@ -467,18 +467,18 @@ async fn native_failures_keep_their_status_and_code() {
 }
 
 #[test]
-fn only_a_host_that_supplies_a_private_directory_gets_one() {
+fn a_private_directory_selects_the_sealed_client() {
     let directory = std::path::PathBuf::from("private");
     let sealed = AppService::<()>::live_in(directory.clone());
     assert_eq!(sealed.mode(), Mode::Live);
     assert!(sealed.inner.remember);
-    assert_eq!(sealed.inner.private_dir, Some(directory));
+    assert_eq!(sealed.native_client(), NativeClient::Sealed(&directory));
     let plain = AppService::<()>::live();
     assert!(plain.inner.remember);
-    assert_eq!(plain.inner.private_dir, None);
+    assert_eq!(plain.native_client(), NativeClient::Remembering);
     assert_eq!(
-        AppService::<()>::live_session_only().inner.private_dir,
-        None
+        AppService::<()>::live_session_only().native_client(),
+        NativeClient::MemoryOnly
     );
 }
 

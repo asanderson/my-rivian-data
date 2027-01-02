@@ -23,7 +23,7 @@ use rivian_api::{ApiError, LiveClient};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::future::Future;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime};
@@ -183,6 +183,15 @@ impl<H> Drop for Session<H> {
     }
 }
 
+/// The native client a live session is opened with.
+#[derive(Debug, PartialEq, Eq)]
+enum NativeClient<'a> {
+    MemoryOnly,
+    /// Remembers a sign-in, sealed by a file in this directory.
+    Sealed(&'a Path),
+    Remembering,
+}
+
 /// 256 random bits as lowercase hexadecimal.
 pub fn random_secret() -> std::io::Result<String> {
     let mut bytes = [0_u8; 32];
@@ -303,16 +312,26 @@ impl<H> AppService<H> {
         }
     }
 
+    fn native_client(&self) -> NativeClient<'_> {
+        match &self.inner.private_dir {
+            _ if !self.inner.remember => NativeClient::MemoryOnly,
+            Some(directory) => NativeClient::Sealed(directory),
+            None => NativeClient::Remembering,
+        }
+    }
+
     /// Replace any earlier local session. The earlier session's native client
     /// is revoked when it is dropped.
     pub fn open_session(&self, host: H) -> Result<Opened, ServiceError> {
         let client = match self.inner.mode {
             Mode::Demo => None,
             Mode::Live => Some(Arc::new(
-                match &self.inner.private_dir {
-                    _ if !self.inner.remember => LiveClient::memory_only(),
-                    Some(directory) => LiveClient::with_private_dir(directory, random_secret),
-                    None => LiveClient::new(),
+                match self.native_client() {
+                    NativeClient::MemoryOnly => LiveClient::memory_only(),
+                    NativeClient::Sealed(directory) => {
+                        LiveClient::with_private_dir(directory, random_secret)
+                    }
+                    NativeClient::Remembering => LiveClient::new(),
                 }
                 .map_err(|_| ServiceError::internal())?,
             )),

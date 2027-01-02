@@ -283,8 +283,12 @@ impl LiveClient {
     /// As [`LiveClient::new`], for a host with an existing directory that only
     /// this app can use. A file there seals the remembered session, so signing
     /// out removes it even if the credential store's own removal is lost. On
-    /// Android nothing is remembered without such a directory. `nonce` supplies
-    /// 32 random bytes as 64 lowercase hexadecimal characters.
+    /// Android nothing is remembered without such a directory.
+    ///
+    /// `nonce` supplies 32 random bytes as 64 lowercase hexadecimal characters.
+    /// It must return a new, unpredictable value on every call: a repeated one
+    /// could make an older, replaced session valid again. Saving fails if the
+    /// value is the one in use, but earlier repeats cannot be detected.
     pub fn with_private_dir(
         directory: &Path,
         nonce: fn() -> std::io::Result<String>,
@@ -423,8 +427,9 @@ impl LiveClient {
             state.remember = false;
             self.vault.delete().await?;
         } else {
-            // Read is a non-mutating availability check and does not load any
-            // account authority. Only restore_remembered may validate a bundle.
+            // Read is an availability check and does not load any account
+            // authority. It changes nothing but a sealed vault's stale entry,
+            // which it may delete because it can never be restored. Only restore_remembered may validate a bundle.
             self.vault.read(self.epoch.clone(), epoch).await?;
             self.ensure_active(epoch)?;
             state.remember = true;

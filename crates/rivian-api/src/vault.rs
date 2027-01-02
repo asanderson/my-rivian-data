@@ -259,6 +259,8 @@ struct Seal {
     path: PathBuf,
     pending: PathBuf,
     nonce: NonceSource,
+    /// `sync_directory`, except where a test makes it fail.
+    sync: fn(&Path) -> std::io::Result<()>,
 }
 
 /// Supplies 32 random bytes as 64 lowercase hexadecimal characters.
@@ -274,26 +276,39 @@ impl Seal {
             path: directory.join("remembered-session.seal"),
             pending: directory.join("remembered-session.seal.new"),
             nonce,
+            sync: sync_directory,
         }
     }
 
     /// The current seal, or `None` if it is missing, unreadable or malformed.
-    fn read(&self) -> Option<String> {
-        std::fs::read_to_string(&self.path)
-            .ok()
-            .filter(|nonce| is_nonce(nonce))
+    /// A missing seal is confirmed on the disk first, because an earlier removal
+    /// may have failed to do so.
+    fn read(&self) -> Result<Option<String>, StoreError> {
+        require_directory(&self.directory).map_err(|_| StoreError::Unavailable)?;
+        match std::fs::read_to_string(&self.path) {
+            Ok(nonce) => Ok(Some(nonce).filter(|nonce| is_nonce(nonce))),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                (self.sync)(&self.directory).map_err(|_| StoreError::Unavailable)?;
+                Ok(None)
+            }
+            Err(_) => Ok(None),
+        }
     }
 
-    /// Replace the seal with a new one that has reached the disk.
+    /// Replace the seal with a new one that has reached the disk. A repeated
+    /// value is refused: an entry saved with it earlier would match again.
     fn replace(&self) -> Result<String, StoreError> {
+        let current = self.read()?;
         let nonce = (self.nonce)().map_err(|_| StoreError::Unavailable)?;
-        if !is_nonce(&nonce) {
+        if !is_nonce(&nonce) || current.as_ref() == Some(&nonce) {
             return Err(StoreError::Unavailable);
         }
         self.store(&nonce).map_err(|_| StoreError::Unavailable)?;
         Ok(nonce)
     }
 
+    /// The two syncs are what make the seal durable. No test can tell whether
+    /// they reached the disk, so a review must: do not remove them.
     fn store(&self, nonce: &str) -> std::io::Result<()> {
         let mut options = OpenOptions::new();
         options.write(true).create(true).truncate(true);
@@ -307,29 +322,41 @@ impl Seal {
         file.sync_all()?;
         drop(file);
         std::fs::rename(&self.pending, &self.path)?;
-        self.sync_directory()
+        (self.sync)(&self.directory)
     }
 
     /// Remove the seal and make that survive a restart. A seal that is already
     /// absent still needs the directory synced: an earlier attempt may have
     /// failed between the two steps.
     fn remove(&self) -> Result<(), StoreError> {
+        require_directory(&self.directory).map_err(|_| StoreError::Unavailable)?;
         match std::fs::remove_file(&self.path) {
             Ok(()) => {}
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
             Err(_) => return Err(StoreError::Unavailable),
         }
-        self.sync_directory().map_err(|_| StoreError::Unavailable)
+        (self.sync)(&self.directory).map_err(|_| StoreError::Unavailable)
     }
+}
 
-    /// Only Unix systems, which include Android, can sync a directory.
-    fn sync_directory(&self) -> std::io::Result<()> {
-        #[cfg(unix)]
-        File::open(&self.directory)?.sync_all()?;
-        #[cfg(not(unix))]
-        std::fs::metadata(&self.directory)?;
+/// Checked before every step, because systems disagree on the error for a path
+/// below a regular file, and some call it "not found", as for an absent seal.
+fn require_directory(path: &Path) -> std::io::Result<()> {
+    if std::fs::metadata(path)?.is_dir() {
         Ok(())
+    } else {
+        Err(std::io::ErrorKind::NotADirectory.into())
     }
+}
+
+/// Only Unix systems, which include Android, can sync a directory. This is what
+/// makes a new or removed seal durable. No test can tell whether it reached the
+/// disk, so a review must: do not remove it.
+fn sync_directory(path: &Path) -> std::io::Result<()> {
+    require_directory(path)?;
+    #[cfg(unix)]
+    File::open(path)?.sync_all()?;
+    Ok(())
 }
 
 fn is_nonce(value: &str) -> bool {
@@ -351,12 +378,11 @@ struct SealedStore {
 }
 
 impl SealedStore {
-    /// The session as it was saved, if it carries the current seal.
-    fn unseal(&self, stored: &[u8]) -> Option<Zeroizing<Vec<u8>>> {
-        let seal = self.seal.read()?;
+    /// The session as it was saved, if it carries this seal.
+    fn unseal(stored: &[u8], seal: &str) -> Option<Zeroizing<Vec<u8>>> {
         let mut session = SecretJson(serde_json::from_slice(stored).ok()?);
         let nonce = session.0.as_object_mut()?.remove(SEAL_FIELD)?;
-        if nonce.as_str() != Some(seal.as_str()) {
+        if nonce.as_str() != Some(seal) {
             return None;
         }
         serde_json::to_vec(&session.0).ok().map(Zeroizing::new)
@@ -369,10 +395,12 @@ impl SecretStore for SealedStore {
     }
 
     fn read(&self) -> Result<Option<Zeroizing<Vec<u8>>>, StoreError> {
-        let Some(stored) = self.store.read()? else {
+        let stored = self.store.read()?;
+        let seal = self.seal.read()?;
+        let Some(stored) = stored else {
             return Ok(None);
         };
-        let session = self.unseal(&stored);
+        let session = seal.and_then(|seal| Self::unseal(&stored, &seal));
         if session.is_none() {
             // Best effort: an entry without its seal is unusable either way.
             let _ = self.store.delete();
@@ -384,23 +412,31 @@ impl SecretStore for SealedStore {
     /// match it. Success means the seal reached the disk and the platform store
     /// reported no error. On Android that does not prove the entry reached the
     /// disk, because the store crate discards that answer; the next launch then
-    /// finds nothing stored.
+    /// finds nothing stored. A store that reports an error may still have kept
+    /// the entry, so its seal is removed again.
     fn write(&self, secret: &[u8]) -> Result<(), StoreError> {
         let mut session =
             SecretJson(serde_json::from_slice(secret).map_err(|_| StoreError::Unavailable)?);
         let fields = session.0.as_object_mut().ok_or(StoreError::Unavailable)?;
         let nonce = self.seal.replace()?;
         fields.insert(SEAL_FIELD.to_owned(), nonce.into());
-        let sealed =
-            Zeroizing::new(serde_json::to_vec(&session.0).map_err(|_| StoreError::Unavailable)?);
-        self.store.write(&sealed)
+        let saved = serde_json::to_vec(&session.0)
+            .map(Zeroizing::new)
+            .map_err(|_| StoreError::Unavailable)
+            .and_then(|sealed| self.store.write(&sealed));
+        if saved.is_err() {
+            let _ = self.seal.remove();
+        }
+        saved
     }
 
     /// Removing the seal decides the outcome. If it fails, the entry is left
     /// alone so that the owner can try again.
     fn delete(&self) -> Result<(), StoreError> {
         self.seal.remove()?;
-        // Best effort: without its seal the entry is never returned.
+        // Best effort: without its seal the entry is never returned, so an
+        // error here is ignored. A platform delete that hangs or panics is
+        // still reported as a failed removal, although the seal is gone.
         let _ = self.store.delete();
         Ok(())
     }
@@ -811,6 +847,8 @@ pub(crate) mod tests {
         secret: StdMutex<Option<Zeroizing<Vec<u8>>>>,
         pub(crate) unavailable: AtomicBool,
         pub(crate) delete_fails: AtomicBool,
+        /// Keep what is written, but report that the write failed.
+        write_reports_failure: AtomicBool,
         pub(crate) write_gate: StdMutex<Option<Arc<WriteGate>>>,
     }
     impl MemoryStore {
@@ -840,6 +878,9 @@ pub(crate) mod tests {
                 Err(StoreError::Unavailable)
             } else {
                 self.replace_for_test(secret.to_vec());
+                if self.write_reports_failure.load(Ordering::SeqCst) {
+                    return Err(StoreError::Unavailable);
+                }
                 Ok(())
             }
         }
@@ -1111,6 +1152,8 @@ pub(crate) mod tests {
             "vault_delete_failed"
         );
         assert_eq!(vault.status(false).error, Some("vault_delete_failed"));
+        // Nor may a read call the entry stale while the directory is gone.
+        assert!(store.read().is_err());
         directory.unblock();
         assert_eq!(restored(&store).as_deref(), Some(FIRST));
         vault.delete().await.unwrap();
@@ -1170,6 +1213,69 @@ pub(crate) mod tests {
             assert!(memory.read_for_test().is_none());
             assert!(!directory.seal().exists());
         }
+    }
+
+    #[test]
+    fn the_private_directory_must_be_a_directory() {
+        let directory = PrivateDir::new();
+        assert!(require_directory(&directory.0).is_ok());
+        assert!(sync_directory(&directory.0).is_ok());
+        let file = directory.0.join("file");
+        std::fs::write(&file, b"").unwrap();
+        for path in [file, directory.0.join("missing")] {
+            assert!(require_directory(&path).is_err());
+            assert!(sync_directory(&path).is_err());
+            let seal = Seal::new(&path, nonce);
+            assert!(seal.remove().is_err());
+            assert!(seal.replace().is_err());
+        }
+    }
+
+    #[test]
+    fn a_failed_save_leaves_nothing_to_restore() {
+        let (memory, directory) = (Arc::new(MemoryStore::default()), PrivateDir::new());
+        let store = sealed(&memory, &directory);
+        memory.write_reports_failure.store(true, Ordering::SeqCst);
+        assert!(store.write(FIRST).is_err());
+        assert!(memory.read_for_test().is_some(), "the entry was kept");
+        assert!(!directory.seal().exists());
+        assert!(restored(&store).is_none());
+    }
+
+    #[test]
+    fn an_unconfirmed_removal_is_not_reported_as_nothing_stored() {
+        let (memory, directory) = (Arc::new(MemoryStore::default()), PrivateDir::new());
+        let store = sealed(&memory, &directory);
+        assert!(store.write(FIRST).is_ok());
+        let mut seal = Seal::new(&directory.0, nonce);
+        seal.sync = |_| Err(std::io::Error::other("not synced"));
+        let unsynced = guarded(memory.clone(), Some(seal), true);
+        // The seal is there, so reading it needs no confirmation.
+        assert_eq!(restored(&unsynced).as_deref(), Some(FIRST));
+        // The seal goes, but that may not have reached the disk. A second
+        // removal and a read must not call it done either.
+        assert!(unsynced.delete().is_err());
+        assert!(!directory.seal().exists());
+        assert!(unsynced.delete().is_err());
+        assert!(unsynced.read().is_err());
+        assert!(memory.read_for_test().is_some());
+        // Once the directory can be synced, both are.
+        assert!(restored(&store).is_none());
+        assert!(store.delete().is_ok());
+    }
+
+    #[test]
+    fn a_save_refuses_a_repeated_nonce() {
+        let (memory, directory) = (Arc::new(MemoryStore::default()), PrivateDir::new());
+        let constant: NonceSource = || Ok("a".repeat(64));
+        let store = guarded(
+            memory.clone(),
+            Some(Seal::new(&directory.0, constant)),
+            true,
+        );
+        assert!(store.write(FIRST).is_ok());
+        assert!(store.write(SECOND).is_err());
+        assert_eq!(restored(&store).as_deref(), Some(FIRST));
     }
 
     #[test]
