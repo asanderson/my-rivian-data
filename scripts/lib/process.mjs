@@ -5,10 +5,12 @@ import { fileURLToPath } from 'node:url';
 
 export const root = fileURLToPath(new URL('../../', import.meta.url));
 
-export function run(command, args, { capture = false } = {}) {
+export function run(command, args, { capture = false, cwd = root, env } = {}) {
   if (!capture) console.log(`> ${command} ${args.join(' ')}`);
   const result = spawnSync(command, args, {
-    cwd: root,
+    cwd,
+    ...(env ? { env: { ...process.env, ...env } } : {}),
+    maxBuffer: 64 * 1_048_576,
     shell: false,
     windowsHide: true,
     encoding: 'utf8',

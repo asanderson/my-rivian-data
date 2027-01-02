@@ -241,3 +241,21 @@ test('mobile wording never tells the owner to relaunch from a terminal or use th
     assert.doesNotMatch(copy(key), /terminal|--demo|this page|the page it opens|Keep the app running/i, key);
   }
 });
+
+// ---- Native command list ----
+
+test('the interface route table and the native command list are the same set', () => {
+  const listed = [...readFileSync(new URL('../../mobile/src/command_names.rs', import.meta.url), 'utf8').matchAll(/^\s+"([a-z_]+)",$/gm)].map(match => match[1]);
+  assert.deepEqual(Object.values(NATIVE_ROUTES).map(route => route.command).sort(), [...listed].sort());
+});
+
+test('each route sends a body exactly when its native command takes one', () => {
+  const source = readFileSync(new URL('../../mobile/src/commands.rs', import.meta.url), 'utf8');
+  const commands = new Map([...source.matchAll(/#\[tauri::command\]\s*pub (?:async )?fn ([a-z_]+)(?:<[^(]*>)?\(([^)]*)\)/g)]
+    .map(match => [match[1], /\bbody: Value\b/.test(match[2])]));
+  // A command this pattern cannot read must fail the test, not drop out of it.
+  assert.equal(commands.size, source.match(/^#\[tauri::command\]/gm)?.length);
+  assert.deepEqual(
+    Object.fromEntries(Object.values(NATIVE_ROUTES).map(route => [route.command, route.body])),
+    Object.fromEntries(commands));
+});

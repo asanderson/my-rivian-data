@@ -116,7 +116,7 @@ presence is not a claim that those versions are linked into the current build.
 | hybrid-array | 0.4.15 | MIT OR Apache-2.0 | [files](dependency-licenses/hybrid-array-0.4.15/) |
 | hyper | 1.12.0 | MIT | [files](dependency-licenses/hyper-1.12.0/) |
 | hyper-rustls | 0.27.10 | Apache-2.0 OR ISC OR MIT | [files](dependency-licenses/hyper-rustls-0.27.10/) |
-| hyper-util | 0.1.21 | MIT | [files](dependency-licenses/hyper-util-0.1.21/) |
+| hyper-util | 0.1.23 | MIT | [files](dependency-licenses/hyper-util-0.1.23/) |
 | icu_collections | 2.3.0 | Unicode-3.0 | [files](dependency-licenses/icu_collections-2.3.0/) |
 | icu_locale_core | 2.3.0 | Unicode-3.0 | [files](dependency-licenses/icu_locale_core-2.3.0/) |
 | icu_normalizer | 2.3.0 | Unicode-3.0 | [files](dependency-licenses/icu_normalizer-2.3.0/) |
@@ -253,9 +253,9 @@ presence is not a claim that those versions are linked into the current build.
 | tokio-macros | 2.7.2 | MIT | [files](dependency-licenses/tokio-macros-2.7.2/) |
 | tokio-rustls | 0.26.6 | MIT OR Apache-2.0 | [files](dependency-licenses/tokio-rustls-0.26.6/) |
 | tokio-tungstenite | 0.28.0 | MIT | [files](dependency-licenses/tokio-tungstenite-0.28.0/) |
-| toml_datetime | 1.1.2+spec-1.1.0 | MIT OR Apache-2.0 | [files](dependency-licenses/toml_datetime-1.1.2+spec-1.1.0/) |
+| toml_datetime | 1.1.3+spec-1.1.0 | MIT OR Apache-2.0 | [files](dependency-licenses/toml_datetime-1.1.3+spec-1.1.0/) |
 | toml_edit | 0.25.17+spec-1.1.0 | MIT OR Apache-2.0 | [files](dependency-licenses/toml_edit-0.25.17+spec-1.1.0/) |
-| toml_parser | 1.1.5+spec-1.1.0 | MIT OR Apache-2.0 | [files](dependency-licenses/toml_parser-1.1.5+spec-1.1.0/) |
+| toml_parser | 1.1.7+spec-1.1.0 | MIT OR Apache-2.0 | [files](dependency-licenses/toml_parser-1.1.7+spec-1.1.0/) |
 | tower | 0.5.3 | MIT | [files](dependency-licenses/tower-0.5.3/) |
 | tower-http | 0.6.11 | MIT | [files](dependency-licenses/tower-http-0.6.11/) |
 | tower-layer | 0.3.3 | MIT | [files](dependency-licenses/tower-layer-0.3.3/) |

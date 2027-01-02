@@ -1,0 +1,13 @@
+{
+  "name": "my-rivian-data-mobile",
+  "private": true,
+  "version": "0.2.0",
+  "description": "Build tooling for the My Rivian Data mobile host. Nothing here ships in the app.",
+  "engines": {
+    "node": ">=24"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.13.1"
+  },
+  "license": "GPL-3.0-only"
+}
