@@ -8,6 +8,7 @@ export const pinFiles = [
   { file: 'rust-toolchain.toml', pattern: /^(channel = ")(\d+\.\d+\.\d+)(")/mu },
   { file: '.github/workflows/verify.yml', pattern: /(rustup toolchain install )(\d+\.\d+\.\d+)( )/gu },
   { file: '.github/workflows/release.yml', pattern: /(rustup toolchain install )(\d+\.\d+\.\d+)( )/gu },
+  { file: '.github/workflows/android.yml', pattern: /(rustup toolchain install )(\d+\.\d+\.\d+)( )/gu },
   { file: 'docs/DEVELOPER-GUIDE.md', pattern: /(Rust is pinned to )(\d+\.\d+\.\d+)(,)/u },
 ];
 
