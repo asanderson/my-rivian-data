@@ -307,8 +307,8 @@ impl Seal {
         Ok(nonce)
     }
 
-    /// The two syncs are what make the seal durable. No test can tell whether
-    /// they reached the disk, so a review must: do not remove them.
+    /// The two syncs are what make the seal durable. Tests on Linux see that both
+    /// are made in this order and a failure is reported, not that the disk obeyed.
     fn store(&self, nonce: &str) -> std::io::Result<()> {
         let mut options = OpenOptions::new();
         options.write(true).create(true).truncate(true);
@@ -350,8 +350,8 @@ fn require_directory(path: &Path) -> std::io::Result<()> {
 }
 
 /// Only Unix systems, which include Android, can sync a directory. This is what
-/// makes a new or removed seal durable. No test can tell whether it reached the
-/// disk, so a review must: do not remove it.
+/// makes a new or removed seal durable. Tests on Linux see that the sync is made,
+/// not that the disk obeyed.
 fn sync_directory(path: &Path) -> std::io::Result<()> {
     require_directory(path)?;
     #[cfg(unix)]
@@ -1262,6 +1262,65 @@ pub(crate) mod tests {
         // Once the directory can be synced, both are.
         assert!(restored(&store).is_none());
         assert!(store.delete().is_ok());
+    }
+
+    #[test]
+    fn a_save_whose_directory_cannot_be_synced_never_reaches_the_store() {
+        let (memory, directory) = (Arc::new(MemoryStore::default()), PrivateDir::new());
+        assert!(sealed(&memory, &directory).write(FIRST).is_ok());
+        let entry = memory.read_for_test().unwrap();
+        let first = std::fs::read(directory.seal()).unwrap();
+        let mut seal = Seal::new(&directory.0, nonce);
+        seal.sync = |_| Err(std::io::Error::other("not synced"));
+        let unsynced = guarded(memory.clone(), Some(seal), true);
+        assert!(unsynced.write(SECOND).is_err());
+        // The new seal was in place before the sync, and the store was left alone.
+        assert_ne!(std::fs::read(directory.seal()).unwrap(), first);
+        assert_eq!(*memory.read_for_test().unwrap(), *entry);
+    }
+
+    /// Linux refuses to sync `/dev/null`, so a new seal written through it gets
+    /// as far as the sync of the file and no further.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_save_whose_seal_cannot_be_synced_replaces_neither_seal_nor_entry() {
+        let (memory, directory) = (Arc::new(MemoryStore::default()), PrivateDir::new());
+        let store = sealed(&memory, &directory);
+        assert!(store.write(FIRST).is_ok());
+        let pending = Seal::new(&directory.0, nonce).pending;
+        std::os::unix::fs::symlink("/dev/null", &pending).unwrap();
+        assert!(store.write(SECOND).is_err());
+        assert!(pending.is_symlink(), "the unsynced file became the seal");
+        assert_eq!(restored(&store).as_deref(), Some(FIRST));
+
+        std::fs::remove_file(pending).unwrap();
+        assert!(store.write(SECOND).is_ok());
+    }
+
+    /// Linux refuses to sync `/proc` as well, and no seal is ever there, so what
+    /// fails is the sync that a real removal and a real read end with.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_directory_that_cannot_be_synced_confirms_no_removal() {
+        let directory = Path::new("/proc");
+        assert!(require_directory(directory).is_ok());
+        assert!(sync_directory(directory).is_err());
+        let seal = Seal::new(directory, nonce);
+        assert!(seal.remove().is_err());
+        assert!(seal.read().is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn only_the_owner_may_read_or_write_the_seal_file() {
+        use std::os::unix::fs::PermissionsExt;
+        let (memory, directory) = (Arc::new(MemoryStore::default()), PrivateDir::new());
+        let store = sealed(&memory, &directory);
+        for session in [FIRST, SECOND] {
+            assert!(store.write(session).is_ok());
+            let mode = std::fs::metadata(directory.seal()).unwrap().permissions();
+            assert_eq!(mode.mode() & 0o777, 0o600);
+        }
     }
 
     #[test]
