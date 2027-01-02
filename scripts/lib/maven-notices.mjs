@@ -173,6 +173,10 @@ function retain(module, destination, { licenses, declaredBy, artifacts }) {
   writeFileSync(path.join(destination, RECORD), `${JSON.stringify(record, null, 2)}\n`);
 }
 
+/** The artifacts a module adds to the classpath, as its retained record lists them. */
+export const recordedArtifacts = licenseRoot => module =>
+  JSON.parse(readFileSync(path.join(licenseRoot, mavenDirectory(module), RECORD), 'utf8')).artifacts;
+
 /**
  * Whether a retained file is the recorded one. Git may have given a text file
  * Windows line ends on checkout, which changes nothing it says.

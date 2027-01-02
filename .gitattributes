@@ -2,3 +2,5 @@
 docs/dependency-licenses/** -whitespace linguist-vendored
 docs/ANDROID-THIRD-PARTY-NOTICES.md text eol=lf
 docs/THIRD-PARTY-NOTICES.md text eol=lf
+# Tool output that tests compare byte by byte.
+scripts/tests/fixtures/** text eol=lf
