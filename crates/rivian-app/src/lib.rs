@@ -22,8 +22,9 @@ use rivian_api::LiveClient;
 use rivian_api::telemetry::TelemetryService;
 use serde::Serialize;
 use serde_json::{Value, json};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 use tokio::sync::Mutex as AsyncMutex;
 
 pub const SESSION_IDLE: Duration = Duration::from_secs(3600);
@@ -99,6 +100,8 @@ struct Inner<H> {
     remember: bool,
     idle: Duration,
     lifetime: Duration,
+    /// See `with_wall_clock_limits`.
+    wall_clock_limits: AtomicBool,
     state: Mutex<State<H>>,
     /// Held by one stream start at a time, from fetching its credentials to
     /// cleaning up after itself. See `start_in_turn`.
@@ -119,14 +122,38 @@ struct State<H> {
     session: Option<Session<H>>,
 }
 
+/// One point in time, read from both clocks. The monotonic clock cannot be
+/// set, but on Linux and Android it stands still while the device sleeps.
+#[derive(Clone, Copy)]
+struct Moment {
+    monotonic: Instant,
+    wall: SystemTime,
+}
+
+impl Moment {
+    fn now() -> Self {
+        Self {
+            monotonic: Instant::now(),
+            wall: SystemTime::now(),
+        }
+    }
+}
+
+/// The time that counts against a session limit: the longer of the two
+/// measurements, so either clock can end the session. `wall` is absent when
+/// the host did not ask for it or the wall clock has moved backwards.
+fn elapsed(monotonic: Duration, wall: Option<Duration>) -> Duration {
+    wall.map_or(monotonic, |wall| wall.max(monotonic))
+}
+
 struct Session<H> {
     id: u64,
     host: H,
     client: Option<Arc<LiveClient>>,
     telemetry: Arc<TelemetryService>,
     confirmations: Confirmations,
-    created_at: Instant,
-    last_used: Instant,
+    created_at: Moment,
+    last_used: Moment,
 }
 
 impl<H> Session<H> {
@@ -183,6 +210,7 @@ impl<H> AppService<H> {
                 remember: remember && mode == Mode::Live,
                 idle,
                 lifetime,
+                wall_clock_limits: AtomicBool::new(false),
                 state: Mutex::new(State {
                     issued: 0,
                     suspended: false,
@@ -193,6 +221,15 @@ impl<H> AppService<H> {
                 lifecycle: AsyncMutex::new(()),
             }),
         }
+    }
+
+    /// Also measure the session limits with the wall clock, for a host whose
+    /// device can sleep while the process stays alive. A limit has passed when
+    /// either clock says so; a wall clock that moved backwards is ignored. It
+    /// applies to every clone of this service and cannot be turned off again.
+    pub fn with_wall_clock_limits(self) -> Self {
+        self.inner.wall_clock_limits.store(true, Ordering::SeqCst);
+        self
     }
 
     pub fn mode(&self) -> Mode {
@@ -210,18 +247,28 @@ impl<H> AppService<H> {
             .map_err(|_| ServiceError::internal())
     }
 
-    fn expired(&self, session: &Session<H>, now: Instant) -> bool {
-        now.duration_since(session.created_at) >= self.inner.lifetime
-            || now.duration_since(session.last_used) >= self.inner.idle
+    fn between(&self, earlier: Moment, now: Moment) -> Duration {
+        let wall = self
+            .inner
+            .wall_clock_limits
+            .load(Ordering::SeqCst)
+            .then(|| now.wall.duration_since(earlier.wall).ok())
+            .flatten();
+        elapsed(now.monotonic.duration_since(earlier.monotonic), wall)
     }
 
-    fn info(&self, session: &Session<H>, now: Instant) -> SessionInfo {
+    fn expired(&self, session: &Session<H>, now: Moment) -> bool {
+        self.between(session.created_at, now) >= self.inner.lifetime
+            || self.between(session.last_used, now) >= self.inner.idle
+    }
+
+    fn info(&self, session: &Session<H>, now: Moment) -> SessionInfo {
         SessionInfo {
             mode: self.inner.mode,
             expires_in_seconds: self
                 .inner
                 .lifetime
-                .saturating_sub(now.duration_since(session.created_at))
+                .saturating_sub(self.between(session.created_at, now))
                 .as_secs(),
         }
     }
@@ -241,7 +288,7 @@ impl<H> AppService<H> {
             )),
         };
         let mut state = self.lock()?;
-        let now = Instant::now();
+        let now = Moment::now();
         state.issued = state.issued.wrapping_add(1);
         let session = Session {
             id: state.issued,
@@ -269,7 +316,7 @@ impl<H> AppService<H> {
         check: impl FnOnce(&H) -> Result<T, ServiceError>,
     ) -> Result<(SessionInfo, Admission, T), ServiceError> {
         let mut state = self.lock()?;
-        let now = Instant::now();
+        let now = Moment::now();
         if state
             .session
             .as_ref()
@@ -305,7 +352,7 @@ impl<H> AppService<H> {
     /// Release native credentials on expiry even when the interface stops asking.
     pub fn expire_sessions(&self) {
         if let Ok(mut state) = self.inner.state.lock() {
-            let now = Instant::now();
+            let now = Moment::now();
             if state
                 .session
                 .as_ref()
@@ -319,7 +366,7 @@ impl<H> AppService<H> {
     /// The admitted local session must still be the open one.
     fn still_open(&self, admission: Admission) -> Result<(), ServiceError> {
         let mut state = self.lock()?;
-        let now = Instant::now();
+        let now = Moment::now();
         if !state
             .session
             .as_ref()
@@ -576,6 +623,9 @@ impl<H> AppService<H> {
     pub async fn end_session(&self, admission: Admission) -> Result<Value, ServiceError> {
         let client = {
             let mut state = self.lock()?;
+            // Matched by identity, not expiry: ending is what the owner asked
+            // for and only removes state, including the remembered sign-in, so
+            // a session that expired without being swept can still be ended.
             if !state
                 .session
                 .as_ref()
@@ -605,6 +655,7 @@ impl<H> AppService<H> {
     /// earlier remembered sign-in. The host then stops itself.
     pub fn close_session(&self, admission: Admission) -> Result<(), ServiceError> {
         let mut state = self.lock()?;
+        // By identity, not expiry, as in `end_session`: closing only removes state.
         if !state
             .session
             .as_ref()
