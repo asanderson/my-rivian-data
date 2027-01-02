@@ -17,6 +17,7 @@ use lifecycle::Lifecycle;
 #[cfg(mobile)]
 use lifecycle::Visibility;
 use rivian_app::AppService;
+use std::path::PathBuf;
 use std::time::Duration;
 use tauri::{AppHandle, Manager, Runtime};
 
@@ -97,6 +98,15 @@ pub fn install_and_open<R: Runtime>(app: &AppHandle<R>, service: Service) -> tau
     Ok(())
 }
 
+/// The app's private data directory, created if needed. Without one the app
+/// still starts, and the owner can sign in without being remembered.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+fn private_dir(resolved: tauri::Result<PathBuf>) -> Option<PathBuf> {
+    let directory = resolved.ok()?;
+    std::fs::create_dir_all(&directory).ok()?;
+    Some(directory)
+}
+
 #[cfg(target_os = "android")]
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -106,7 +116,10 @@ pub fn run() {
             // The launcher entry chose the mode before this process had an interface.
             let service = match app.state::<shell::Shell<tauri::Wry>>().launch_mode()? {
                 rivian_app::Mode::Demo => Service::demo(),
-                rivian_app::Mode::Live => Service::live(),
+                rivian_app::Mode::Live => match private_dir(app.path().app_data_dir()) {
+                    Some(directory) => Service::live_in(directory),
+                    None => Service::live(),
+                },
             };
             install_and_open(app.handle(), service)?;
             Ok(())

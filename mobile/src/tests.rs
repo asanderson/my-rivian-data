@@ -1,5 +1,5 @@
 use crate::lifecycle::{Lifecycle, Visibility, follow};
-use crate::{COMMANDS, Service, configure, install_and_open};
+use crate::{COMMANDS, Service, configure, install_and_open, private_dir};
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -63,6 +63,31 @@ fn the_service_is_managed_before_the_window_exists() {
         .unwrap();
     install_and_open(app.handle(), Service::demo()).unwrap();
     assert_eq!(*seen.lock().unwrap(), Some(true));
+}
+
+#[test]
+fn the_private_directory_is_created_and_a_failure_still_starts_the_app() {
+    let name = rivian_app::random_secret().unwrap();
+    let root = std::env::temp_dir().join(format!("rivian-mobile-{name}"));
+    let wanted = root.join("data");
+    assert_eq!(private_dir(Ok(wanted.clone())), Some(wanted.clone()));
+    assert!(wanted.is_dir());
+    assert_eq!(private_dir(Ok(wanted.clone())), Some(wanted.clone()));
+
+    let file = root.join("file");
+    std::fs::write(&file, b"").unwrap();
+    assert_eq!(private_dir(Ok(file.join("data"))), None);
+    assert_eq!(private_dir(Err(tauri::Error::UnknownPath)), None);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+/// The phone's start runs only on a phone, so its choice of service is checked
+/// in the source: a remembered sign-in there needs the private directory.
+#[test]
+fn live_mode_on_the_phone_uses_the_private_directory() {
+    let source = include_str!("lib.rs");
+    assert!(source.contains("private_dir(app.path().app_data_dir())"));
+    assert!(source.contains("Some(directory) => Service::live_in(directory),"));
 }
 
 /// The origin Tauri serves the bundled interface from on this platform.

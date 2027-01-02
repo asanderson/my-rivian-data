@@ -466,6 +466,22 @@ async fn native_failures_keep_their_status_and_code() {
     assert_eq!((error.status(), error.code()), (502, "vault_delete_failed"));
 }
 
+#[test]
+fn only_a_host_that_supplies_a_private_directory_gets_one() {
+    let directory = std::path::PathBuf::from("private");
+    let sealed = AppService::<()>::live_in(directory.clone());
+    assert_eq!(sealed.mode(), Mode::Live);
+    assert!(sealed.inner.remember);
+    assert_eq!(sealed.inner.private_dir, Some(directory));
+    let plain = AppService::<()>::live();
+    assert!(plain.inner.remember);
+    assert_eq!(plain.inner.private_dir, None);
+    assert_eq!(
+        AppService::<()>::live_session_only().inner.private_dir,
+        None
+    );
+}
+
 #[tokio::test]
 async fn closing_or_expiring_a_session_revokes_its_native_client() {
     let service = AppService::<()>::live_session_only();

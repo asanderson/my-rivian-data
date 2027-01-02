@@ -23,6 +23,7 @@ use rivian_api::{ApiError, LiveClient};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::future::Future;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime};
@@ -99,6 +100,8 @@ impl<H> Clone for AppService<H> {
 struct Inner<H> {
     mode: Mode,
     remember: bool,
+    /// See `live_in`.
+    private_dir: Option<PathBuf>,
     idle: Duration,
     lifetime: Duration,
     /// See `with_wall_clock_limits`.
@@ -193,6 +196,20 @@ impl<H> AppService<H> {
         Self::with_lifetimes(Mode::Live, true, SESSION_IDLE, SESSION_LIFETIME)
     }
 
+    /// As [`AppService::live`], for a host with an existing directory that only
+    /// this app can use. It holds the seal of the remembered session, a random
+    /// value and not a credential. On Android, [`AppService::live`] cannot
+    /// remember a sign-in, because nothing is remembered there without a seal.
+    pub fn live_in(private_dir: PathBuf) -> Self {
+        Self::build(
+            Mode::Live,
+            true,
+            Some(private_dir),
+            SESSION_IDLE,
+            SESSION_LIFETIME,
+        )
+    }
+
     /// Rivian account access that never reads or writes an OS credential entry.
     pub fn live_session_only() -> Self {
         Self::with_lifetimes(Mode::Live, false, SESSION_IDLE, SESSION_LIFETIME)
@@ -205,10 +222,21 @@ impl<H> AppService<H> {
 
     /// Configurable lifetimes for deterministic boundary tests.
     pub fn with_lifetimes(mode: Mode, remember: bool, idle: Duration, lifetime: Duration) -> Self {
+        Self::build(mode, remember, None, idle, lifetime)
+    }
+
+    fn build(
+        mode: Mode,
+        remember: bool,
+        private_dir: Option<PathBuf>,
+        idle: Duration,
+        lifetime: Duration,
+    ) -> Self {
         Self {
             inner: Arc::new(Inner {
                 mode,
                 remember: remember && mode == Mode::Live,
+                private_dir,
                 idle,
                 lifetime,
                 wall_clock_limits: AtomicBool::new(false),
@@ -281,10 +309,10 @@ impl<H> AppService<H> {
         let client = match self.inner.mode {
             Mode::Demo => None,
             Mode::Live => Some(Arc::new(
-                if self.inner.remember {
-                    LiveClient::new()
-                } else {
-                    LiveClient::memory_only()
+                match &self.inner.private_dir {
+                    _ if !self.inner.remember => LiveClient::memory_only(),
+                    Some(directory) => LiveClient::with_private_dir(directory, random_secret),
+                    None => LiveClient::new(),
                 }
                 .map_err(|_| ServiceError::internal())?,
             )),
