@@ -1,8 +1,13 @@
 //! Only OS credential stores may retain an explicitly opted-in owner session.
 //! No filesystem or environment fallback exists. Passwords and MFA challenges
 //! are never supplied to this module.
+//!
+//! A host that supplies a private directory also gets a seal: a random value in
+//! a file there, repeated inside the stored session. It is not a secret and not
+//! derived from one; it only decides whether a stored session may be used.
 
 use std::fs::{File, OpenOptions};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 #[cfg(not(target_os = "android"))]
 use std::sync::Weak;
@@ -13,7 +18,7 @@ use serde::Serialize;
 use tokio::sync::watch;
 use zeroize::Zeroizing;
 
-use crate::ApiError;
+use crate::{ApiError, SecretJson};
 
 const SERVICE: &str = "My Rivian Data";
 const ACCOUNT: &str = "remembered-owner-session-v1";
@@ -42,8 +47,9 @@ pub(crate) trait SecretStore: Send + Sync {
 
 // The lock contains no secret. Holding it for the native store lifetime prevents
 // another running process from replacing or deleting the fixed credential entry.
-// Android needs no lease file: the entry is private to the installed app, and
-// the app's only other process (the restart trampoline) never opens the store.
+// Android needs no lease file: the entry is private to the installed app. That
+// relies on one process using it, so an activity that runs in another process to
+// restart the app must never load the native library.
 #[cfg_attr(target_os = "android", allow(dead_code))]
 struct NativeLease {
     file: File,
@@ -139,7 +145,14 @@ fn native_entry() -> Result<keyring::Entry, StoreError> {
 }
 
 /// The named store is a Keystore-encrypted preferences file private to this app.
-/// A failed open is retried on the next call; only a working store is kept.
+/// An open that returns an error is retried on the next call, and only a working
+/// store is kept. A panic while opening poisons the lock instead, and the store
+/// then stays unavailable until the app restarts.
+///
+/// Two states fail to open every time: an entry whose Keystore key is gone, and
+/// a key whose store configuration never reached the disk. Nothing can be saved
+/// in either until the app's data is cleared. Removal still succeeds, because
+/// the seal decides it (see `SealedStore`).
 #[cfg(target_os = "android")]
 fn android_entry() -> Result<keyring_core::Entry, StoreError> {
     static STORE: StdMutex<Option<Arc<keyring_core::api::CredentialStore>>> = StdMutex::new(None);
@@ -239,6 +252,170 @@ impl SecretStore for NativeStore {
     }
 }
 
+/// The random value that ties a stored session to this directory. Every step
+/// reports its own failure, which the Android preferences file does not.
+struct Seal {
+    directory: PathBuf,
+    path: PathBuf,
+    pending: PathBuf,
+    nonce: NonceSource,
+}
+
+/// Supplies 32 random bytes as 64 lowercase hexadecimal characters.
+pub(crate) type NonceSource = fn() -> std::io::Result<String>;
+
+/// The field of the stored session that repeats the seal.
+const SEAL_FIELD: &str = "seal";
+
+impl Seal {
+    fn new(directory: &Path, nonce: NonceSource) -> Self {
+        Self {
+            directory: directory.to_owned(),
+            path: directory.join("remembered-session.seal"),
+            pending: directory.join("remembered-session.seal.new"),
+            nonce,
+        }
+    }
+
+    /// The current seal, or `None` if it is missing, unreadable or malformed.
+    fn read(&self) -> Option<String> {
+        std::fs::read_to_string(&self.path)
+            .ok()
+            .filter(|nonce| is_nonce(nonce))
+    }
+
+    /// Replace the seal with a new one that has reached the disk.
+    fn replace(&self) -> Result<String, StoreError> {
+        let nonce = (self.nonce)().map_err(|_| StoreError::Unavailable)?;
+        if !is_nonce(&nonce) {
+            return Err(StoreError::Unavailable);
+        }
+        self.store(&nonce).map_err(|_| StoreError::Unavailable)?;
+        Ok(nonce)
+    }
+
+    fn store(&self, nonce: &str) -> std::io::Result<()> {
+        let mut options = OpenOptions::new();
+        options.write(true).create(true).truncate(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let mut file = options.open(&self.pending)?;
+        file.write_all(nonce.as_bytes())?;
+        file.sync_all()?;
+        drop(file);
+        std::fs::rename(&self.pending, &self.path)?;
+        self.sync_directory()
+    }
+
+    /// Remove the seal and make that survive a restart. A seal that is already
+    /// absent still needs the directory synced: an earlier attempt may have
+    /// failed between the two steps.
+    fn remove(&self) -> Result<(), StoreError> {
+        match std::fs::remove_file(&self.path) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(_) => return Err(StoreError::Unavailable),
+        }
+        self.sync_directory().map_err(|_| StoreError::Unavailable)
+    }
+
+    /// Only Unix systems, which include Android, can sync a directory.
+    fn sync_directory(&self) -> std::io::Result<()> {
+        #[cfg(unix)]
+        File::open(&self.directory)?.sync_all()?;
+        #[cfg(not(unix))]
+        std::fs::metadata(&self.directory)?;
+        Ok(())
+    }
+}
+
+fn is_nonce(value: &str) -> bool {
+    value.len() == 64
+        && value
+            .bytes()
+            .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+/// Lets a stored session be used only while its seal exists.
+///
+/// Some platform stores cannot tell whether a write or removal reached the disk
+/// (`android-native-keyring-store` discards that answer). Removing the seal is
+/// checked, and a stored session without its matching seal is never returned,
+/// so removal holds whatever the platform store later brings back.
+struct SealedStore {
+    store: Arc<dyn SecretStore>,
+    seal: Seal,
+}
+
+impl SealedStore {
+    /// The session as it was saved, if it carries the current seal.
+    fn unseal(&self, stored: &[u8]) -> Option<Zeroizing<Vec<u8>>> {
+        let seal = self.seal.read()?;
+        let mut session = SecretJson(serde_json::from_slice(stored).ok()?);
+        let nonce = session.0.as_object_mut()?.remove(SEAL_FIELD)?;
+        if nonce.as_str() != Some(seal.as_str()) {
+            return None;
+        }
+        serde_json::to_vec(&session.0).ok().map(Zeroizing::new)
+    }
+}
+
+impl SecretStore for SealedStore {
+    fn backend(&self) -> &'static str {
+        self.store.backend()
+    }
+
+    fn read(&self) -> Result<Option<Zeroizing<Vec<u8>>>, StoreError> {
+        let Some(stored) = self.store.read()? else {
+            return Ok(None);
+        };
+        let session = self.unseal(&stored);
+        if session.is_none() {
+            // Best effort: an entry without its seal is unusable either way.
+            let _ = self.store.delete();
+        }
+        Ok(session)
+    }
+
+    /// The new seal comes first, so an entry that was stored earlier can never
+    /// match it. Success means the seal reached the disk and the platform store
+    /// reported no error. On Android that does not prove the entry reached the
+    /// disk, because the store crate discards that answer; the next launch then
+    /// finds nothing stored.
+    fn write(&self, secret: &[u8]) -> Result<(), StoreError> {
+        let mut session =
+            SecretJson(serde_json::from_slice(secret).map_err(|_| StoreError::Unavailable)?);
+        let fields = session.0.as_object_mut().ok_or(StoreError::Unavailable)?;
+        let nonce = self.seal.replace()?;
+        fields.insert(SEAL_FIELD.to_owned(), nonce.into());
+        let sealed =
+            Zeroizing::new(serde_json::to_vec(&session.0).map_err(|_| StoreError::Unavailable)?);
+        self.store.write(&sealed)
+    }
+
+    /// Removing the seal decides the outcome. If it fails, the entry is left
+    /// alone so that the owner can try again.
+    fn delete(&self) -> Result<(), StoreError> {
+        self.seal.remove()?;
+        // Best effort: without its seal the entry is never returned.
+        let _ = self.store.delete();
+        Ok(())
+    }
+}
+
+/// The store a native vault uses. On Android it must never run without a seal,
+/// so without a private directory nothing can be remembered there.
+fn guarded(store: Arc<dyn SecretStore>, seal: Option<Seal>, android: bool) -> Arc<dyn SecretStore> {
+    match seal {
+        Some(seal) => Arc::new(SealedStore { store, seal }),
+        None if android => Arc::new(UnavailableStore),
+        None => store,
+    }
+}
+
 struct UnavailableStore;
 impl SecretStore for UnavailableStore {
     fn backend(&self) -> &'static str {
@@ -322,9 +499,22 @@ pub(crate) struct Vault {
 
 impl Vault {
     pub(crate) fn native() -> Self {
+        Self::native_with(None)
+    }
+
+    /// The native vault, sealed by a file in a directory only this app can use.
+    pub(crate) fn native_in(directory: &Path, nonce: NonceSource) -> Self {
+        Self::native_with(Some(Seal::new(directory, nonce)))
+    }
+
+    fn native_with(seal: Option<Seal>) -> Self {
         static GATE: OnceLock<Arc<StdMutex<()>>> = OnceLock::new();
         Self {
-            store: Arc::new(NativeStore::new()),
+            store: guarded(
+                Arc::new(NativeStore::new()),
+                seal,
+                cfg!(target_os = "android"),
+            ),
             gate: GATE.get_or_init(|| Arc::new(StdMutex::new(()))).clone(),
             health: Arc::new(StdMutex::new(Health::default())),
             io_timeout: IO_TIMEOUT,
@@ -587,6 +777,8 @@ pub(crate) mod tests {
         std::fs::remove_dir_all(directory).unwrap();
     }
 
+    // Android has no lease, so there `lease: None` does not refuse access.
+    #[cfg(not(target_os = "android"))]
     #[test]
     fn process_without_exclusive_lease_never_accesses_native_entry() {
         let store = NativeStore { lease: None };
@@ -795,5 +987,224 @@ pub(crate) mod tests {
         assert_eq!(write.await.unwrap().unwrap_err().code(), "session_revoked");
         assert_eq!(*generation.borrow(), 1);
         assert!(store.read_for_test().is_none());
+    }
+
+    // ---- Seal ----
+
+    /// A private directory of its own for one test, removed afterwards.
+    pub(crate) struct PrivateDir(PathBuf);
+    impl PrivateDir {
+        pub(crate) fn new() -> Self {
+            let path = std::env::temp_dir().join(format!("rivian-seal-{}", nonce().unwrap()));
+            std::fs::create_dir(&path).unwrap();
+            Self(path)
+        }
+        fn seal(&self) -> PathBuf {
+            self.0.join("remembered-session.seal")
+        }
+        fn aside(&self) -> PathBuf {
+            self.0.with_extension("aside")
+        }
+        /// Put a file where the directory was. Unlike permission bits, this
+        /// also stops a test that runs as root.
+        pub(crate) fn block(&self) {
+            std::fs::rename(&self.0, self.aside()).unwrap();
+            std::fs::write(&self.0, b"").unwrap();
+        }
+        pub(crate) fn unblock(&self) {
+            std::fs::remove_file(&self.0).unwrap();
+            std::fs::rename(self.aside(), &self.0).unwrap();
+        }
+    }
+    impl Drop for PrivateDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_file(&self.0);
+            let _ = std::fs::remove_dir_all(&self.0);
+            let _ = std::fs::remove_dir_all(self.aside());
+        }
+    }
+
+    /// Unique per call, which is all these tests need; hosts supply a random one.
+    fn nonce() -> std::io::Result<String> {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let started = std::time::SystemTime::UNIX_EPOCH.elapsed().unwrap();
+        Ok(format!(
+            "{:032x}{:016x}{:016x}",
+            started.as_nanos(),
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::SeqCst)
+        ))
+    }
+
+    /// The store a phone uses, over the in-memory store.
+    pub(crate) fn sealed(store: &Arc<MemoryStore>, directory: &PrivateDir) -> Arc<dyn SecretStore> {
+        guarded(store.clone(), Some(Seal::new(&directory.0, nonce)), true)
+    }
+
+    const FIRST: &[u8] = br#"{"user_session":"first-secret","version":1}"#;
+    const SECOND: &[u8] = br#"{"user_session":"second-secret","version":1}"#;
+
+    fn restored(store: &Arc<dyn SecretStore>) -> Option<Vec<u8>> {
+        store
+            .read()
+            .ok()
+            .expect("the store is available")
+            .map(|secret| secret.to_vec())
+    }
+
+    #[test]
+    fn a_sealed_session_is_restored_and_the_seal_holds_only_a_random_value() {
+        let (memory, directory) = (Arc::new(MemoryStore::default()), PrivateDir::new());
+        let store = sealed(&memory, &directory);
+        assert!(store.write(FIRST).is_ok());
+        assert_eq!(restored(&store).as_deref(), Some(FIRST));
+        // A later launch reads the same seal from the disk.
+        assert_eq!(
+            restored(&sealed(&memory, &directory)).as_deref(),
+            Some(FIRST)
+        );
+
+        let seal = std::fs::read_to_string(directory.seal()).unwrap();
+        assert_eq!(seal.len(), 64);
+        assert!(
+            seal.bytes()
+                .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+        );
+        let files: Vec<_> = std::fs::read_dir(&directory.0).unwrap().collect();
+        assert_eq!(files.len(), 1, "no temporary file remains");
+        let stored: serde_json::Value =
+            serde_json::from_slice(&memory.read_for_test().unwrap()).unwrap();
+        assert_eq!(stored[SEAL_FIELD], seal);
+    }
+
+    #[tokio::test]
+    async fn a_removed_session_stays_removed_when_the_platform_store_keeps_it() {
+        let (memory, directory) = (Arc::new(MemoryStore::default()), PrivateDir::new());
+        let store = sealed(&memory, &directory);
+        assert!(store.write(FIRST).is_ok());
+        let kept = memory.read_for_test().unwrap();
+        memory.delete_fails.store(true, Ordering::SeqCst);
+        let vault = Vault::with_store(store.clone());
+        vault.delete().await.unwrap();
+        assert!(!directory.seal().exists());
+        let status = vault.status(false);
+        assert_eq!((status.stored, status.error), (false, None));
+        assert!(memory.read_for_test().is_some(), "the entry was kept");
+        assert!(restored(&store).is_none());
+        // The platform brings the old file back after a restart.
+        memory.replace_for_test(kept.to_vec());
+        assert!(restored(&sealed(&memory, &directory)).is_none());
+        // Removing again is a clean "nothing stored".
+        vault.delete().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn removal_fails_and_can_be_retried_when_the_seal_cannot_be_removed() {
+        let (memory, directory) = (Arc::new(MemoryStore::default()), PrivateDir::new());
+        let store = sealed(&memory, &directory);
+        assert!(store.write(FIRST).is_ok());
+        let vault = Vault::with_store(store.clone());
+        directory.block();
+        assert!(store.delete().is_err());
+        assert_eq!(
+            vault.delete().await.unwrap_err().code(),
+            "vault_delete_failed"
+        );
+        assert_eq!(vault.status(false).error, Some("vault_delete_failed"));
+        directory.unblock();
+        assert_eq!(restored(&store).as_deref(), Some(FIRST));
+        vault.delete().await.unwrap();
+        assert!(restored(&store).is_none());
+    }
+
+    #[test]
+    fn a_session_whose_seal_is_missing_unreadable_or_different_is_not_restored() {
+        let other = nonce().unwrap();
+        let too_long = "a".repeat(65);
+        for seal in [
+            None,
+            Some(""),
+            Some("not hexadecimal"),
+            Some(&*too_long),
+            Some(&*other),
+        ] {
+            let (memory, directory) = (Arc::new(MemoryStore::default()), PrivateDir::new());
+            let store = sealed(&memory, &directory);
+            assert!(store.write(FIRST).is_ok());
+            match seal {
+                Some(seal) => std::fs::write(directory.seal(), seal).unwrap(),
+                None => std::fs::remove_file(directory.seal()).unwrap(),
+            }
+            assert!(restored(&store).is_none(), "{seal:?}");
+            assert!(
+                memory.read_for_test().is_none(),
+                "stale entry kept: {seal:?}"
+            );
+        }
+        // Nor is an entry that names no seal, or is not a session at all.
+        for entry in [FIRST, b"not json"] {
+            let (memory, directory) = (Arc::new(MemoryStore::default()), PrivateDir::new());
+            let store = sealed(&memory, &directory);
+            assert!(store.write(FIRST).is_ok());
+            memory.replace_for_test(entry.to_vec());
+            assert!(restored(&store).is_none());
+            assert!(memory.read_for_test().is_none());
+        }
+    }
+
+    #[test]
+    fn a_save_without_a_seal_fails_and_leaves_the_store_alone() {
+        let (memory, directory) = (Arc::new(MemoryStore::default()), PrivateDir::new());
+        let store = sealed(&memory, &directory);
+        directory.block();
+        assert!(store.write(FIRST).is_err());
+        assert!(memory.read_for_test().is_none());
+        directory.unblock();
+
+        for broken in [
+            (|| Err(std::io::Error::other("no random source"))) as NonceSource,
+            || Ok("short".to_owned()),
+        ] {
+            let store = guarded(memory.clone(), Some(Seal::new(&directory.0, broken)), true);
+            assert!(store.write(FIRST).is_err());
+            assert!(memory.read_for_test().is_none());
+            assert!(!directory.seal().exists());
+        }
+    }
+
+    #[test]
+    fn a_second_save_makes_the_first_session_unusable() {
+        let (memory, directory) = (Arc::new(MemoryStore::default()), PrivateDir::new());
+        let store = sealed(&memory, &directory);
+        assert!(store.write(FIRST).is_ok());
+        let first = memory.read_for_test().unwrap();
+        let seal = std::fs::read(directory.seal()).unwrap();
+        assert!(store.write(SECOND).is_ok());
+        assert_ne!(std::fs::read(directory.seal()).unwrap(), seal);
+        assert_eq!(restored(&store).as_deref(), Some(SECOND));
+        // The second write never reached the disk, so a restart finds the first.
+        memory.replace_for_test(first.to_vec());
+        assert!(restored(&store).is_none());
+    }
+
+    #[test]
+    fn only_android_needs_a_private_directory() {
+        let memory = Arc::new(MemoryStore::default());
+        let desktop = guarded(memory.clone(), None, false);
+        assert!(desktop.write(FIRST).is_ok());
+        assert_eq!(memory.read_for_test().unwrap().as_slice(), FIRST);
+        assert_eq!(restored(&desktop).as_deref(), Some(FIRST));
+
+        let android = guarded(memory.clone(), None, true);
+        assert!(android.read().is_err());
+        assert!(android.write(SECOND).is_err());
+        assert!(android.delete().is_err());
+        assert_eq!(memory.read_for_test().unwrap().as_slice(), FIRST);
+
+        assert!(desktop.delete().is_ok());
+        assert!(memory.read_for_test().is_none());
+        // Without a seal the platform store's own answer still decides.
+        memory.delete_fails.store(true, Ordering::SeqCst);
+        assert!(desktop.delete().is_err());
     }
 }
