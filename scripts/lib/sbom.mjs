@@ -13,17 +13,20 @@ function mavenComponents({ lockText, verificationText, artifactsOf }, notices) {
     const name = `${group}:${artifact}`;
     const row = notices.split('\n').find(line => line.startsWith(`| maven: ${name} | ${version} |`));
     if (!row) throw new Error(`The notices index has no row for ${name} ${version}.`);
-    const license = row.split(/(?<!\\)\|/)[3].trim().replaceAll('\\|', '|');
+    const declared = row.split(/(?<!\\)\|/)[3].trim().replaceAll('\\|', '|');
+    // The index says in the same cell when a parent POM declares the license.
+    const [, license, parent] = declared.match(/^(.*?)(?: \(declared by its parent POM (\S+)\))?$/);
     const listed = verificationText.split(`<component group="${group}" name="${artifact}" version="${version}">`)[1]?.split('</component>')[0] ?? '';
     const files = artifactsOf(module);
     if (files.length > 1) throw new Error(`${name} ${version} has more than one artifact: ${files.join(', ')}.`);
     const checksum = files.length && [...listed.matchAll(/<artifact name="([^"]+)">\s*<sha256 value="([0-9a-f]{64})"/g)].find(([, file]) => file === files[0])?.[2];
     if (files.length && !checksum) throw new Error(`Gradle has no checksum for ${files[0]} of ${name} ${version}.`);
-    const purl = `pkg:maven/${group}/${artifact}@${version}`;
+    const purl = `pkg:maven/${group}/${artifact}@${version}${files[0]?.endsWith('.aar') ? '?type=aar' : ''}`;
     return { type: 'library', group, name: artifact, version, 'bom-ref': purl, purl,
       ...(checksum ? { hashes: [{ alg: 'SHA-256', content: checksum }] } : {}),
       ...(license === 'Not declared' ? {} : { licenses: [{ license: { name: license } }] }),
       properties: [{ name: 'my-rivian-data:artifact', value: files[0] ?? 'none: this module adds no file to the classpath' },
+        ...(parent ? [{ name: 'my-rivian-data:license-declared-by', value: parent }] : []),
         { name: 'my-rivian-data:inventory-scope', value: 'release runtime classpath of the Android app' }],
     };
   });

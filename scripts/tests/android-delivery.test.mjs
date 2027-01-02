@@ -268,9 +268,15 @@ test('the SBOMs list the libraries on the runtime classpath with the checksums G
   const { cyclonedx, spdx } = createSboms(input);
   assert.equal(cyclonedx.components.length, lockedModules(gradle.lockText).length);
   const webkit = cyclonedx.components.find(component => component.name === 'webkit');
-  assert.equal(webkit.purl, `pkg:maven/androidx.webkit/webkit@${webkit.version}`);
+  assert.equal(webkit.purl, `pkg:maven/androidx.webkit/webkit@${webkit.version}?type=aar`);
   assert.match(webkit.hashes[0].content, /^[0-9a-f]{64}$/);
   assert.match(webkit.licenses[0].license.name, /Apache/);
+  // The index adds prose to the license of a module whose parent POM declares it.
+  const future = cyclonedx.components.find(component => component.name === 'listenablefuture');
+  assert.equal(future.purl, `pkg:maven/com.google.guava/listenablefuture@${future.version}`);
+  assert.equal(future.licenses[0].license.name, 'The Apache Software License, Version 2.0');
+  assert.match(future.properties.find(property => property.name === 'my-rivian-data:license-declared-by').value, /^com\.google\.guava:guava-parent:/);
+  for (const component of cyclonedx.components) assert.doesNotMatch(component.licenses?.[0].license.name ?? '', /POM|Not declared/, component.purl);
   const bom = cyclonedx.components.find(component => component.name === 'kotlin-bom');
   assert.equal(bom.hashes, undefined);
   // Some artifacts are not named for their module.

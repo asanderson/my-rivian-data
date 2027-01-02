@@ -63,11 +63,8 @@ updates:
 
   # Gradle accepts only locked versions with a recorded checksum, so these pull
   # requests fail until the lock files and gradle/verification-metadata.xml are
-  # regenerated on their branch. Run node scripts/android-build.mjs once, then in
-  # mobile/gen/android (see the comment in app/build.gradle.kts):
-  #   ./gradlew --write-locks --write-verification-metadata sha256 :app:dependencies \
-  #       :app:assembleUniversalRelease -x :app:rustBuildUniversalRelease
-  #   node ../../../scripts/android-notices.mjs
+  # regenerated on their branch. The comment on dependency locks in
+  # mobile/gen/android/app/build.gradle.kts has the commands.
   - package-ecosystem: gradle
     directory: /mobile/gen/android
     schedule:
