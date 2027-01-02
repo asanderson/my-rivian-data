@@ -13,6 +13,7 @@ import { OwnerView } from './OwnerView';
 import type { OwnerArea } from './OwnerView';
 import { DeveloperView } from './DeveloperView';
 import { RememberedSignIn } from './RememberedSignIn';
+import { pageTitle } from './title';
 import { useTelemetry } from './useTelemetry';
 import './styles.css';
 
@@ -86,6 +87,7 @@ function App() {
           throw new Error('The app could not load your vehicles. Please relaunch it.');
         }
         if (!active) return;
+        document.title = pageTitle(localSession.mode);
         setMode(localSession.mode); setAccount(accountState);
         setOperations(catalog); setVehicles(garage); setVehicleId(garage[0]?.id ?? ''); setSessionError(garageProblem); setSession('ready');
         try {

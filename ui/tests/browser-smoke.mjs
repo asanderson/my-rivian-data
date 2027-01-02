@@ -64,6 +64,7 @@ try {
   const checkWidth = async label => assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, `${label} must have no horizontal overflow.`);
   await page.getByRole('heading', { name: 'Your vehicles. Your data.', exact: true }).waitFor();
   await ownerData('Demo R1T').waitFor();
+  assert.equal(await page.title(), 'My Rivian Data · Offline demo', 'Sample mode must be named in the page title.');
   const entryScript = await page.evaluate(() => new URL(document.querySelector('script[type="module"][src]').src).pathname);
   assert.equal(await page.getByText('About and licenses', { exact: true }).count(), 0, 'The desktop page must not show the mobile About panel.');
   assert.equal(await page.locator('.developer-view').count(), 0, 'Raw API tools must not appear in the owner workspace.');
