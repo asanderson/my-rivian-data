@@ -279,6 +279,16 @@ impl<H> AppService<H> {
         self.inner.lifetime
     }
 
+    /// Whether the limits also count wall-clock time. See `with_wall_clock_limits`.
+    pub fn wall_clock_limits(&self) -> bool {
+        self.inner.wall_clock_limits.load(Ordering::SeqCst)
+    }
+
+    /// The directory given to [`AppService::live_in`], if the service has one.
+    pub fn private_dir(&self) -> Option<&Path> {
+        self.inner.private_dir.as_deref()
+    }
+
     fn lock(&self) -> Result<MutexGuard<'_, State<H>>, ServiceError> {
         self.inner
             .state
@@ -288,9 +298,7 @@ impl<H> AppService<H> {
 
     fn between(&self, earlier: Moment, now: Moment) -> Duration {
         let wall = self
-            .inner
-            .wall_clock_limits
-            .load(Ordering::SeqCst)
+            .wall_clock_limits()
             .then(|| now.wall.duration_since(earlier.wall).ok())
             .flatten();
         elapsed(now.monotonic.duration_since(earlier.monotonic), wall)

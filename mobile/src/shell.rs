@@ -22,11 +22,7 @@ impl<R: Runtime> Shell<R> {
             .0
             .run_mobile_plugin("launchMode", ())
             .map_err(|_| "The launch mode is unavailable.")?;
-        match reply.mode.as_str() {
-            "live" => Ok(Mode::Live),
-            "demo" => Ok(Mode::Demo),
-            _ => Err("The launch mode is not supported."),
-        }
+        crate::launch::mode(&reply.mode)
     }
 
     pub fn close_app(&self) -> Result<(), &'static str> {

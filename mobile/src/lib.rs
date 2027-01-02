@@ -5,9 +5,13 @@
 
 mod command_names;
 mod commands;
+// Only the Android start calls it; host builds reach it through tests.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+mod launch;
 // Only the mobile window events feed it; host builds reach it through tests.
 #[cfg_attr(not(mobile), allow(dead_code))]
 mod lifecycle;
+mod navigation;
 #[cfg(target_os = "android")]
 mod shell;
 #[cfg(test)]
@@ -91,10 +95,19 @@ pub fn install<R: Runtime>(app: &AppHandle<R>, service: Service) {
 
 /// The one start order: manage the service first, then create the window the
 /// configuration describes (`create: false` keeps Tauri from doing it earlier),
-/// so the page can never invoke a command before its service exists.
+/// so the page can never invoke a command before its service exists. The window
+/// stays on the bundled interface and refuses every other page.
 pub fn install_and_open<R: Runtime>(app: &AppHandle<R>, service: Service) -> tauri::Result<()> {
     install(app, service);
-    tauri::WebviewWindowBuilder::from_config(app, &app.config().app.windows[0])?.build()?;
+    let window = &app.config().app.windows[0];
+    let use_https_scheme = window.use_https_scheme;
+    tauri::WebviewWindowBuilder::from_config(app, window)?
+        // The mock runtime drops this handler, so no test can tell whether it
+        // is set here. The tests cover its decision, `is_bundled_interface`.
+        .on_navigation(move |url| {
+            navigation::is_bundled_interface(url, navigation::HTTP_HOST, use_https_scheme)
+        })
+        .build()?;
     Ok(())
 }
 
@@ -114,13 +127,8 @@ pub fn run() {
         .plugin(shell::init())
         .setup(|app| {
             // The launcher entry chose the mode before this process had an interface.
-            let service = match app.state::<shell::Shell<tauri::Wry>>().launch_mode()? {
-                rivian_app::Mode::Demo => Service::demo(),
-                rivian_app::Mode::Live => match private_dir(app.path().app_data_dir()) {
-                    Some(directory) => Service::live_in(directory),
-                    None => Service::live(),
-                },
-            };
+            let mode = app.state::<shell::Shell<tauri::Wry>>().launch_mode()?;
+            let service = launch::service(mode, || private_dir(app.path().app_data_dir()));
             install_and_open(app.handle(), service)?;
             Ok(())
         })

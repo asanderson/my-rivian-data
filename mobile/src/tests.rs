@@ -1,12 +1,16 @@
 use crate::lifecycle::{Lifecycle, Visibility, follow};
-use crate::{COMMANDS, Service, configure, install_and_open, private_dir};
+use crate::navigation::{HTTP_HOST, is_bundled_interface};
+use crate::{COMMANDS, Service, configure, install_and_open, launch, private_dir};
+use rivian_app::Mode;
 use serde_json::{Value, json};
+use std::collections::BTreeSet;
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tauri::ipc::{CallbackFn, InvokeBody};
 use tauri::test::{INVOKE_KEY, MockRuntime, get_ipc_response, mock_builder};
 use tauri::webview::InvokeRequest;
-use tauri::{App, Manager, WebviewWindow};
+use tauri::{App, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use tokio::sync::mpsc::unbounded_channel;
 
 fn built() -> App<MockRuntime> {
@@ -81,14 +85,147 @@ fn the_private_directory_is_created_and_a_failure_still_starts_the_app() {
     std::fs::remove_dir_all(root).unwrap();
 }
 
-/// The phone's start runs only on a phone, so its choice of service is checked
-/// in the source: a remembered sign-in there needs the private directory.
+// ---- Launch ----
+
 #[test]
-fn live_mode_on_the_phone_uses_the_private_directory() {
-    let source = include_str!("lib.rs");
-    assert!(source.contains("private_dir(app.path().app_data_dir())"));
-    assert!(source.contains("Some(directory) => Service::live_in(directory),"));
+fn sample_mode_never_asks_for_the_private_directory() {
+    let service = launch::service(Mode::Demo, || panic!("the directory was requested"));
+    assert_eq!(service.mode(), Mode::Demo);
+    assert_eq!(service.private_dir(), None);
 }
+
+#[test]
+fn live_mode_uses_the_private_directory_when_there_is_one() {
+    let service = launch::service(Mode::Live, || Some("/private/data".into()));
+    assert_eq!(service.mode(), Mode::Live);
+    assert_eq!(service.private_dir(), Some(Path::new("/private/data")));
+
+    let without = launch::service(Mode::Live, || None);
+    assert_eq!(without.mode(), Mode::Live);
+    assert_eq!(without.private_dir(), None);
+}
+
+#[test]
+fn only_the_two_exact_launch_modes_are_accepted() {
+    assert_eq!(launch::mode("live"), Ok(Mode::Live));
+    assert_eq!(launch::mode("demo"), Ok(Mode::Demo));
+    for other in [
+        "", " ", "Live", "LIVE", "Demo", " live", "live ", "demo\n", "sample", "null",
+    ] {
+        assert!(launch::mode(other).is_err(), "{other:?}");
+    }
+}
+
+/// A source-text check: the Kotlin side cannot run here. Its launcher entry
+/// names contain a dot; its mode names are the remaining constants.
+#[test]
+fn the_kotlin_source_names_exactly_the_accepted_launch_modes() {
+    let source =
+        include_str!("../gen/android/app/src/main/java/org/myriviandata/app/LaunchMode.kt");
+    let constants: Vec<(&str, &str)> = source
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("const val ")?.split_once(" = "))
+        .map(|(name, value)| (name, value.trim_matches('"')))
+        .filter(|(_, value)| !value.contains('.'))
+        .collect();
+    assert_eq!(constants, [("LIVE", "live"), ("DEMO", "demo")]);
+}
+
+/// A source-text check: the phone's start runs only on a phone. It must hand
+/// its real directory and the shell's answer to the functions tested above.
+#[test]
+fn the_phone_start_passes_its_private_directory_to_the_launch_decision() {
+    let source = include_str!("lib.rs");
+    assert!(source.contains("launch::service(mode, || private_dir(app.path().app_data_dir()))"));
+    assert!(include_str!("shell.rs").contains("crate::launch::mode(&reply.mode)"));
+}
+
+#[test]
+fn an_installed_service_counts_wall_clock_time() {
+    let app = built();
+    let service = Service::demo();
+    assert!(!service.wall_clock_limits());
+    install_and_open(app.handle(), service).unwrap();
+    assert!(app.state::<Service>().wall_clock_limits());
+}
+
+// ---- Navigation ----
+
+fn allowed(url: &str, http_host: bool, use_https_scheme: bool) -> bool {
+    is_bundled_interface(&url.parse().unwrap(), http_host, use_https_scheme)
+}
+
+#[test]
+fn the_window_may_show_only_the_bundled_interface() {
+    // The HTTP host form without and with `use_https_scheme`, then the platforms
+    // with a scheme of their own, where that setting changes nothing.
+    let forms = [
+        (true, false, "http://tauri.localhost"),
+        (true, true, "https://tauri.localhost"),
+        (false, false, "tauri://localhost"),
+        (false, true, "tauri://localhost"),
+    ];
+    for (http_host, https, origin) in forms {
+        for page in [
+            "",
+            "/",
+            "/index.html",
+            "/a/b?q=1#part",
+            "/#https://rivian.com/",
+        ] {
+            let url = format!("{origin}{page}");
+            assert!(allowed(&url, http_host, https), "{url}");
+        }
+        for (_, _, other) in forms.iter().filter(|form| form.2 != origin) {
+            assert!(!allowed(other, http_host, https), "{other} for {origin}");
+        }
+        let (scheme, host) = origin.split_once("://").unwrap();
+        for url in [
+            format!("{scheme}://{host}:8080/"),
+            format!("{scheme}://{host}@example.com/"),
+            format!("{scheme}://user@{host}/"),
+            format!("{scheme}://user:secret@{host}/"),
+            format!("{scheme}://:secret@{host}/"),
+            format!("{scheme}://{host}.example.com/"),
+            format!("{scheme}://{host}./"),
+            format!("{scheme}://evil{host}/"),
+            format!("{scheme}://evil.{host}/"),
+        ] {
+            assert!(!allowed(&url, http_host, https), "{url}");
+        }
+        for url in [
+            "http://tauri.localhost:8080/",
+            "http://tauri.localhost@example.com/",
+            "http://tauri.localhost.example.com/",
+            "http://eviltauri.localhost/",
+            "http://ipc.localhost/",
+            "http://localhost/",
+            "https://rivian.com/",
+            "https://rivian.com/?next=http://tauri.localhost/",
+            "about:blank",
+            "data:text/html,x",
+            "file:///etc/hosts",
+            "file://tauri.localhost/",
+            "intent://x",
+            "javascript:alert(1)",
+        ] {
+            assert!(!allowed(url, http_host, https), "{url} for {origin}");
+        }
+    }
+}
+
+/// The guard also sees the window's first page on a phone, so refusing that one
+/// would leave the app blank.
+#[test]
+fn the_page_the_window_opens_with_is_allowed() {
+    let (app, window) = start(Service::demo());
+    let https = app.config().app.windows[0].use_https_scheme;
+    let first: Url = window.url().unwrap();
+    assert!(is_bundled_interface(&first, HTTP_HOST, https), "{first}");
+    assert!(app.config().app.android_tauri_protocol_hostname.is_none());
+}
+
+// ---- Commands ----
 
 /// The origin Tauri serves the bundled interface from on this platform.
 const LOCAL_ORIGIN: &str = if cfg!(any(windows, target_os = "android")) {
@@ -176,7 +313,7 @@ fn every_listed_command_is_registered_and_capability_matches_the_list() {
 
 #[test]
 fn commands_need_a_local_session_and_sample_mode_never_signs_in() {
-    let (_app, window) = start(Service::demo());
+    let (app, window) = start(Service::demo());
     let refused = call(&window, "catalog", None).unwrap_err();
     assert_eq!(refused["status"], 401);
     assert_eq!(refused["code"], "session_required");
@@ -184,10 +321,12 @@ fn commands_need_a_local_session_and_sample_mode_never_signs_in() {
     let session = call(&window, "local_session", None).unwrap();
     assert_eq!(session["mode"], "demo");
     // A reload recovers the same open session instead of replacing it.
+    let opened = app.state::<Service>().admit().unwrap();
     assert_eq!(
         call(&window, "local_session", None).unwrap()["mode"],
         "demo"
     );
+    assert_eq!(app.state::<Service>().admit().unwrap(), opened);
     assert_eq!(
         call(&window, "catalog", None)
             .unwrap()
@@ -275,6 +414,172 @@ fn bodies_are_strict_and_ending_a_session_revokes_earlier_access() {
     assert!(call(&window, "vehicles", None).is_ok());
 }
 
+/// The commands that take no body. Every other command must have a body below.
+const NO_BODY: [&str; 7] = [
+    "about",
+    "local_session",
+    "catalog",
+    "vehicles",
+    "account",
+    "account_vault",
+    "telemetry_snapshot",
+];
+
+/// A complete body for each command that takes one.
+fn complete_body(command: &str) -> Value {
+    match command {
+        "end_session" | "close_app" | "account_resend" | "account_logout" | "telemetry_stop" => {
+            json!({})
+        }
+        "account_remember" => json!({"remember": true}),
+        "account_login" => {
+            json!({"email": "owner@example.com", "password": "not-a-real-password", "remember": true})
+        }
+        "account_otp" => json!({"code": "123456"}),
+        "validate" | "execute" | "prepare_command" => {
+            json!({"operation_id": "vehicle-state", "variables": {"vehicle_id": "demo-r1t-001"}})
+        }
+        "admit_document" => {
+            json!({"endpoint": "gateway", "operation_name": "A", "document": "query A { a }", "variables": {}})
+        }
+        "execute_command" => json!({"confirmation_id": "0".repeat(64)}),
+        "telemetry_start" => json!({"vehicle_id": "demo-r1t-001"}),
+        other => panic!("{other} is a new command: give it a body here, or list it in NO_BODY"),
+    }
+}
+
+#[test]
+fn every_command_with_a_body_refuses_an_unknown_field() {
+    // Which commands take a body is read from their signatures.
+    let source = include_str!("commands.rs");
+    let without: BTreeSet<&str> = COMMANDS
+        .iter()
+        .copied()
+        .filter(|command| {
+            let (_, rest) = source
+                .split_once(&format!("fn {command}("))
+                .or_else(|| source.split_once(&format!("fn {command}<")))
+                .unwrap_or_else(|| panic!("{command} has no function"));
+            !rest.split_once('{').unwrap().0.contains("body: Value")
+        })
+        .collect();
+    assert_eq!(without, BTreeSet::from(NO_BODY));
+
+    let (_app, window) = start(Service::demo());
+    for command in COMMANDS.iter().filter(|command| !NO_BODY.contains(command)) {
+        // An earlier command in the list may have ended the session.
+        call(&window, "local_session", None).unwrap();
+        let mut body = complete_body(command);
+        body["unexpected"] = json!("value");
+        let refused = call(&window, command, Some(body.clone())).unwrap_err();
+        assert_eq!(
+            (refused["status"].as_u64(), refused["code"].as_str()),
+            (Some(400), Some("invalid_request")),
+            "{command}: {refused}"
+        );
+        // Only the extra field was wrong with it.
+        body.as_object_mut().unwrap().remove("unexpected");
+        if let Err(refused) = call(&window, command, Some(body)) {
+            assert_eq!(refused["code"], "demo_mode", "{command}: {refused}");
+        }
+    }
+}
+
+#[test]
+fn closing_the_app_ends_the_local_session() {
+    let (_app, window) = start(Service::demo());
+    call(&window, "local_session", None).unwrap();
+    assert!(call(&window, "vehicles", None).is_ok());
+    assert_eq!(
+        call(&window, "close_app", Some(json!({}))).unwrap(),
+        json!({"state": "stopping"})
+    );
+    let refused = call(&window, "vehicles", None).unwrap_err();
+    assert_eq!(
+        (refused["status"].as_u64(), refused["code"].as_str()),
+        (Some(401), Some("session_required"))
+    );
+}
+
+/// Invoke a command that access control, and nothing later, must refuse.
+fn refused_by_access_control(
+    window: &WebviewWindow<MockRuntime>,
+    origin: &str,
+    command: &str,
+) -> Result<(), String> {
+    match call_from(window, origin, command, None) {
+        Err(error) if error.to_string().contains("not allowed") => Ok(()),
+        answer => Err(format!("{command} from {origin}: {answer:?}")),
+    }
+}
+
+/// As `start`, with a stand-in for the phone's shell plugin that answers every
+/// call, so that only access control can refuse one.
+fn start_with_a_shell() -> (App<MockRuntime>, WebviewWindow<MockRuntime>) {
+    let app = built();
+    app.handle()
+        .plugin(
+            tauri::plugin::Builder::<MockRuntime>::new("shell")
+                .invoke_handler(|invoke| {
+                    invoke.resolver.resolve("reached");
+                    true
+                })
+                .build(),
+        )
+        .unwrap();
+    install_and_open(app.handle(), Service::demo()).unwrap();
+    let window = app.get_webview_window("main").unwrap();
+    (app, window)
+}
+
+#[test]
+fn another_window_gets_no_command() {
+    let (app, main) = start_with_a_shell();
+    assert!(call(&main, "about", None).is_ok());
+    let other = WebviewWindowBuilder::new(&app, "other", WebviewUrl::default())
+        .build()
+        .unwrap();
+    for command in COMMANDS {
+        refused_by_access_control(&other, LOCAL_ORIGIN, command).unwrap();
+    }
+}
+
+#[test]
+fn the_page_reaches_no_plugin_or_core_command() {
+    let (_app, window) = start_with_a_shell();
+    for command in [
+        "plugin:shell|launchMode",
+        "plugin:shell|closeApp",
+        "plugin:event|listen",
+        "plugin:event|emit",
+        "plugin:app|version",
+        "plugin:path|resolve_directory",
+        "plugin:window|create",
+        "plugin:window|close",
+        "plugin:webview|create_webview_window",
+        "plugin:webview|internal_toggle_devtools",
+        "plugin:resources|close",
+        "plugin:image|from_path",
+    ] {
+        refused_by_access_control(&window, LOCAL_ORIGIN, command).unwrap();
+    }
+}
+
+#[test]
+fn a_page_without_the_bundled_origin_gets_no_command() {
+    let (_app, window) = start_with_a_shell();
+    for origin in [
+        "about:blank",
+        "data:text/html,x",
+        "file:///etc/hosts",
+        "https://rivian.com",
+    ] {
+        for command in COMMANDS {
+            refused_by_access_control(&window, origin, command).unwrap();
+        }
+    }
+}
+
 #[test]
 fn live_mode_starts_signed_out_and_refuses_unconfirmed_changes() {
     let (_app, window) = start(Service::live_session_only());
@@ -327,21 +632,31 @@ fn about_needs_no_session_and_its_notices_fit_the_about_panel() {
     );
 }
 
+/// The whole policy, so that any change to it is made here too.
 #[test]
-fn the_content_security_policy_connects_only_to_the_bundle_and_the_bridge() {
+fn the_content_security_policy_is_exactly_this_one() {
     let config: Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
     let policy = config["app"]["security"]["csp"].as_str().unwrap();
-    let connect: Vec<&str> = policy
-        .split(';')
-        .map(str::trim)
-        .filter(|directive| directive.split_whitespace().next() == Some("connect-src"))
-        .collect();
-    assert_eq!(connect, ["connect-src 'self' ipc: http://ipc.localhost"]);
-    let network: Vec<&str> = policy
-        .split([';', ' '])
-        .filter(|source| source.starts_with("http") || source.starts_with("https"))
-        .collect();
-    assert_eq!(network, ["http://ipc.localhost"]);
+    let directives: Vec<&str> = policy.split(';').map(str::trim).collect();
+    assert_eq!(
+        directives,
+        [
+            "default-src 'none'",
+            "script-src 'self' 'wasm-unsafe-eval'",
+            "style-src 'self'",
+            "img-src 'self' data:",
+            "font-src 'self'",
+            // The bundle and the bridge to the native commands, nothing else.
+            "connect-src 'self' ipc: http://ipc.localhost",
+            "object-src 'none'",
+            "frame-ancestors 'none'",
+            "base-uri 'none'",
+            "form-action 'none'",
+        ]
+    );
+    let security = config["app"]["security"].as_object().unwrap();
+    let settings: Vec<&str> = security.keys().map(String::as_str).collect();
+    assert_eq!(settings, ["capabilities", "csp"]);
 }
 
 // ---- Suspend and resume ----
