@@ -34,26 +34,33 @@ jobs:
         run: node scripts/android-verify.mjs
       - name: Create a throwaway signing key for this development build
         run: node scripts/android-dev-key.mjs
-      - name: Build the development APK
-        run: node scripts/android-build.mjs
-      - name: Check the APK is signed
-        shell: bash
+      - name: Check the Gradle wrapper against the checksums Gradle publishes
+        run: node scripts/check-gradle-wrapper.mjs --online
+      # Builds from the checked-out commit, then refuses an APK that is not signed by
+      # one key, is not the expected app or does not match that commit.
+      - name: Build, check and package the APK with checksums, SBOMs, notices and corresponding source
+        run: node scripts/android-package.mjs
+      - name: Allow hardware acceleration for the emulator
         run: |
-          set -euo pipefail
-          directory=mobile/gen/android/app/build/outputs/apk/universal/release
-          shopt -s nullglob
-          apks=("$directory"/*.apk)
-          if [ "${#apks[@]}" -ne 1 ]; then
-            echo "Expected exactly one APK in $directory, found ${#apks[@]}." >&2
-            exit 1
-          fi
-          apk="${apks[0]}"
-          if [[ "$apk" == *-unsigned.apk ]]; then
-            echo "The build produced an unsigned APK: $apk" >&2
-            exit 1
-          fi
-          build_tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
-          "$build_tools/apksigner" verify --print-certs "$apk"
-          echo "APK: $(basename "$apk")"
-          echo "Size: $(stat -c %s "$apk") bytes"
-          echo "SHA-256: $(sha256sum "$apk" | cut -d ' ' -f 1)"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Emulator smoke test of the packaged APK
+        run: node scripts/android-smoke.mjs --start-emulator
+      - name: Upload smoke test diagnostics
+        # A job that reaches its time limit is cancelled, not failed.
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-smoke-diagnostics
+          path: dist/android-smoke-diagnostics/
+          if-no-files-found: ignore
+          retention-days: 3
+      # Runs only when every step above passed.
+      - name: Upload development APK bundle
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: my-rivian-data-Android-development
+          path: dist/android/*
+          if-no-files-found: error
+          retention-days: 7

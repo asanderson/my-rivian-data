@@ -1,0 +1,14 @@
+{
+  "module": "androidx.coordinatorlayout:coordinatorlayout:1.1.0",
+  "licenses": [
+    {
+      "name": "The Apache Software License, Version 2.0",
+      "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+    }
+  ],
+  "declaredBy": "androidx.coordinatorlayout:coordinatorlayout:1.1.0",
+  "artifacts": [
+    "coordinatorlayout-1.1.0.aar"
+  ],
+  "noticeFiles": {}
+}

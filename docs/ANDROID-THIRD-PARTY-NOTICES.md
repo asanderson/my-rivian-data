@@ -2,22 +2,40 @@
 
 This index covers every registry package in `mobile/Cargo.lock`, including
 target-specific, optional and build dependencies, many of which are not linked
-into an APK, and every package in `mobile/package-lock.json`, which locks the
-build tool. It does not cover the libraries that Gradle resolves when an APK
-is built, such as AndroidX, Material Components and the Kotlin standard
-library. An APK can contain them, but they are not locked in this repository
-and not listed here yet.
+into an APK; every package in `mobile/package-lock.json`, which locks the
+build tool; and every library that Gradle resolves for the runtime classpath of
+the release build, such as AndroidX, Material Components and the Kotlin standard
+library, at the versions locked in `mobile/gen/android/app/gradle.lockfile`.
 
-The npm packages of the interface are listed in
-[the desktop notices](THIRD-PARTY-NOTICES.md); this index does not check that
-list against the interface's lock.
+An APK does not contain all of those libraries in full: some modules, such as
+bills of materials, add no artifact to the classpath, and the release build
+removes code it finds unused. Gradle, its plugins and the Android build tools
+are not put into the APK and are not listed. Tauri's Android library is compiled
+from the `tauri` crate and is covered by that crate's row.
+
+The Rust standard library, which the native library in the APK contains, and the
+npm packages of the interface are not listed here but in
+[the desktop notices](THIRD-PARTY-NOTICES.md), which are generated and checked by
+`scripts/notices.mjs`. In a delivery bundle of the app, that file,
+`THIRD-PARTY-NOTICES.md`, is next to the APK, and the license and notice texts
+that both indexes link to are in the source archive of the bundle, in
+`docs/dependency-licenses/`.
 
 License names are the terms each package declares in its published manifest or,
-for npm packages, in the lock. Notice files are retained under
-`dependency-licenses/`. They are verbatim copies from the published archive
-or, where `UPSTREAM-SOURCE.json` beside them says so, from the upstream source
-it names. A package marked as publishing none has no license, copyright or
-notice file at the top level of its archive, and nothing is invented for it.
+for npm packages, in the lock. For a Gradle library they are the names in its
+published POM or, where that declares no license, in the nearest parent POM that
+does; where none does, the row says `Not declared`.
+
+Notice files are retained under `dependency-licenses/`. They are verbatim copies
+from the published archive or, where `UPSTREAM-SOURCE.json` beside them says so,
+from the upstream source it names. A Rust package marked as publishing none has
+no file in its archive that is named like a license, copyright or notice text,
+and nothing is invented for it. For every Gradle library, the generator also
+writes `POM-LICENSES.json`: the license names and addresses as the POM gives
+them, the POM they come from, and the notice files found in the artifact with
+their SHA-256. Many of these libraries ship no license text, and their rows say
+so.
+
 Project source uses the repository GNU GPLv3 license (`GPL-3.0-only`).
 
 ## Rust packages
@@ -522,6 +540,91 @@ Project source uses the repository GNU GPLv3 license (`GPL-3.0-only`).
 | zvariant | 4.2.0 | MIT | [files](dependency-licenses/zvariant-4.2.0/) |
 | zvariant_derive | 4.2.0 | MIT | [files](dependency-licenses/zvariant_derive-4.2.0/) |
 | zvariant_utils | 2.1.0 | MIT | [files](dependency-licenses/zvariant_utils-2.1.0/) |
+
+## Libraries on the release runtime classpath (Gradle)
+
+| Component | Version | Declared license | Included notices |
+| --- | --- | --- | --- |
+| maven: androidx.activity:activity | 1.10.1 | The Apache Software License, Version 2.0 | [files](dependency-licenses/maven-androidx.activity-activity-1.10.1/) |
+| maven: androidx.activity:activity-ktx | 1.10.1 | The Apache Software License, Version 2.0 | [files](dependency-licenses/maven-androidx.activity-activity-ktx-1.10.1/) |
+| maven: androidx.annotation:annotation | 1.9.1 | The Apache Software License, Version 2.0 | adds no artifact to this classpath; [POM record](dependency-licenses/maven-androidx.annotation-annotation-1.9.1/) |
+| maven: androidx.annotation:annotation-experimental | 1.4.1 | The Apache Software License, Version 2.0 | no license or notice file in the artifact; [POM record](dependency-licenses/maven-androidx.annotation-annotation-experimental-1.4.1/) |
+| maven: androidx.annotation:annotation-jvm | 1.9.1 | The Apache Software License, Version 2.0 | [files](dependency-licenses/maven-androidx.annotation-annotation-jvm-1.9.1/) |
+| maven: androidx.appcompat:appcompat | 1.7.1 | The Apache Software License, Version 2.0 | no license or notice file in the artifact; [POM record](dependency-licenses/maven-androidx.appcompat-appcompat-1.7.1/) |
+| maven: androidx.appcompat:appcompat-resources | 1.7.1 | The Apache Software License, Version 2.0 | no license or notice file in the artifact; [POM record](dependency-licenses/maven-androidx.appcompat-appcompat-resources-1.7.1/) |
+| maven: androidx.arch.core:core-common | 2.2.0 | The Apache Software License, Version 2.0 | no license or notice file in the artifact; [POM record](dependency-licenses/maven-androidx.arch.core-core-common-2.2.0/) |
+| maven: androidx.arch.core:core-runtime | 2.2.0 | The Apache Software License, Version 2.0 | no license or notice file in the artifact; [POM record](dependency-licenses/maven-androidx.arch.core-core-runtime-2.2.0/) |
+| maven: androidx.cardview:cardview | 1.0.0 | The Apache Software License, Version 2.0 | no license or notice file in the artifact; [POM record](dependency-licenses/maven-androidx.cardview-cardview-1.0.0/) |
+| maven: androidx.collection:collection | 1.1.0 | The Apache Software License, Version 2.0 | no license or notice file in the artifact; [POM record](dependency-licenses/maven-androidx.collection-collection-1.1.0/) |
+| maven: androidx.concurrent:concurrent-futures | 1.1.0 | The Apache Software License, Version 2.0 | no license or notice file in the artifact; [POM record](dependency-licenses/maven-androidx.concurrent-concurrent-futures-1.1.0/) |
+| maven: androidx.constraintlayout:constraintlayout | 2.0.1 | The Apache Software License, Version 2.0 | no license or notice file in the artifact; [POM record](dependency-licenses/maven-androidx.constraintlayout-constraintlayout-2.0.1/) |
+| maven: androidx.constraintlayout:constraintlayout-solver | 2.0.1 | The Apache Software License, Version 2.0 | no license or notice file in the artifact; [POM record](dependency-licenses/maven-androidx.constraintlayout-constraintlayout-solver-2.0.1/) |
+| maven: androidx.coordinatorlayout:coordinatorlayout | 1.1.0 | The Apache Software License, Version 2.0 | no license or notice file in the artifact; [POM record](dependency-licenses/maven-androidx.coordinatorlayout-coordinatorlayout-1.1.0/) |
+| maven: androidx.core:core | 1.13.1 | The Apache Software License, Version 2.0 | no license or notice file in the artifact; [POM record](dependency-licenses/maven-androidx.core-core-1.13.1/) |
+| maven: androidx.core:core-ktx | 1.13.1 | The Apache Software License, Version 2.0 | no license or notice file in the artifact; [POM record](dependency-licenses/maven-androidx.core-core-ktx-1.13.1/) |
+| maven: androidx.core:core-viewtree | 1.0.0 | The Apache Software License, Version 2.0 | [files](dependency-licenses/maven-androidx.core-core-viewtree-1.0.0/) |
+| maven: androidx.cursoradapter:cursoradapter | 1.0.0 | The Apache Software License, Version 2.0 | no license or notice file in the artifact; [POM record](dependency-licenses/maven-androidx.cursoradapter-cursoradapter-1.0.0/) |
+| maven: androidx.customview:customview | 1.1.0 | The Apache Software License, Version 2.0 | no license or notice file in the artifact; [POM record](dependency-licenses/maven-androidx.customview-customview-1.1.0/) |
+| maven: androidx.documentfile:documentfile | 1.0.0 | The Apache Software License, Version 2.0 | no license or notice file in the artifact; [POM record](dependency-licenses/maven-androidx.documentfile-documentfile-1.0.0/) |
+| maven: androidx.drawerlayout:drawerlayout | 1.1.1 | The Apache Software License, Version 2.0 | no license or notice file in the artifact; [POM record](dependency-licenses/maven-androidx.drawerlayout-drawerlayout-1.1.1/) |
+| maven: androidx.dynamicanimation:dynamicanimation | 1.0.0 | The Apache Software License, Version 2.0 | no license or notice file in the artifact; [POM record](dependency-licenses/maven-androidx.dynamicanimation-dynamicanimation-1.0.0/) |
+| maven: androidx.emoji2:emoji2 | 1.3.0 | The Apache Software License, Version 2.0 | no license or notice file in the artifact; [POM record](dependency-licenses/maven-androidx.emoji2-emoji2-1.3.0/) |
+| maven: androidx.emoji2:emoji2-views-helper | 1.3.0 | The Apache Software License, Version 2.0 | no license or notice file in the artifact; [POM record](dependency-licenses/maven-androidx.emoji2-emoji2-views-helper-1.3.0/) |
+| maven: androidx.fragment:fragment | 1.5.4 | The Apache Software License, Version 2.0 | no license or notice file in the artifact; [POM record](dependency-licenses/maven-androidx.fragment-fragment-1.5.4/) |
+| maven: androidx.interpolator:interpolator | 1.0.0 | The Apache Software License, Version 2.0 | no license or notice file in the artifact; [POM record](dependency-licenses/maven-androidx.interpolator-interpolator-1.0.0/) |
+| maven: androidx.legacy:legacy-support-core-utils | 1.0.0 | The Apache Software License, Version 2.0 | no license or notice file in the artifact; [POM record](dependency-licenses/maven-androidx.legacy-legacy-support-core-utils-1.0.0/) |
+| maven: androidx.lifecycle:lifecycle-common | 2.10.0 | The Apache Software License, Version 2.0 | adds no artifact to this classpath; [POM record](dependency-licenses/maven-androidx.lifecycle-lifecycle-common-2.10.0/) |
+| maven: androidx.lifecycle:lifecycle-common-jvm | 2.10.0 | The Apache Software License, Version 2.0 | [files](dependency-licenses/maven-androidx.lifecycle-lifecycle-common-jvm-2.10.0/) |
+| maven: androidx.lifecycle:lifecycle-livedata | 2.10.0 | The Apache Software License, Version 2.0 | [files](dependency-licenses/maven-androidx.lifecycle-lifecycle-livedata-2.10.0/) |
+| maven: androidx.lifecycle:lifecycle-livedata-core | 2.10.0 | The Apache Software License, Version 2.0 | [files](dependency-licenses/maven-androidx.lifecycle-lifecycle-livedata-core-2.10.0/) |
+| maven: androidx.lifecycle:lifecycle-livedata-core-ktx | 2.10.0 | The Apache Software License, Version 2.0 | [files](dependency-licenses/maven-androidx.lifecycle-lifecycle-livedata-core-ktx-2.10.0/) |
+| maven: androidx.lifecycle:lifecycle-process | 2.10.0 | The Apache Software License, Version 2.0 | [files](dependency-licenses/maven-androidx.lifecycle-lifecycle-process-2.10.0/) |
+| maven: androidx.lifecycle:lifecycle-runtime | 2.10.0 | The Apache Software License, Version 2.0 | adds no artifact to this classpath; [POM record](dependency-licenses/maven-androidx.lifecycle-lifecycle-runtime-2.10.0/) |
+| maven: androidx.lifecycle:lifecycle-runtime-android | 2.10.0 | The Apache Software License, Version 2.0 | [files](dependency-licenses/maven-androidx.lifecycle-lifecycle-runtime-android-2.10.0/) |
+| maven: androidx.lifecycle:lifecycle-runtime-ktx | 2.10.0 | The Apache Software License, Version 2.0 | adds no artifact to this classpath; [POM record](dependency-licenses/maven-androidx.lifecycle-lifecycle-runtime-ktx-2.10.0/) |
+| maven: androidx.lifecycle:lifecycle-runtime-ktx-android | 2.10.0 | The Apache Software License, Version 2.0 | [files](dependency-licenses/maven-androidx.lifecycle-lifecycle-runtime-ktx-android-2.10.0/) |
+| maven: androidx.lifecycle:lifecycle-viewmodel | 2.10.0 | The Apache Software License, Version 2.0 | adds no artifact to this classpath; [POM record](dependency-licenses/maven-androidx.lifecycle-lifecycle-viewmodel-2.10.0/) |
+| maven: androidx.lifecycle:lifecycle-viewmodel-android | 2.10.0 | The Apache Software License, Version 2.0 | [files](dependency-licenses/maven-androidx.lifecycle-lifecycle-viewmodel-android-2.10.0/) |
+| maven: androidx.lifecycle:lifecycle-viewmodel-ktx | 2.10.0 | The Apache Software License, Version 2.0 | [files](dependency-licenses/maven-androidx.lifecycle-lifecycle-viewmodel-ktx-2.10.0/) |
+| maven: androidx.lifecycle:lifecycle-viewmodel-savedstate | 2.10.0 | The Apache Software License, Version 2.0 | adds no artifact to this classpath; [POM record](dependency-licenses/maven-androidx.lifecycle-lifecycle-viewmodel-savedstate-2.10.0/) |
+| maven: androidx.lifecycle:lifecycle-viewmodel-savedstate-android | 2.10.0 | The Apache Software License, Version 2.0 | [files](dependency-licenses/maven-androidx.lifecycle-lifecycle-viewmodel-savedstate-android-2.10.0/) |
+| maven: androidx.loader:loader | 1.0.0 | The Apache Software License, Version 2.0 | no license or notice file in the artifact; [POM record](dependency-licenses/maven-androidx.loader-loader-1.0.0/) |
+| maven: androidx.localbroadcastmanager:localbroadcastmanager | 1.0.0 | The Apache Software License, Version 2.0 | no license or notice file in the artifact; [POM record](dependency-licenses/maven-androidx.localbroadcastmanager-localbroadcastmanager-1.0.0/) |
+| maven: androidx.print:print | 1.0.0 | The Apache Software License, Version 2.0 | no license or notice file in the artifact; [POM record](dependency-licenses/maven-androidx.print-print-1.0.0/) |
+| maven: androidx.profileinstaller:profileinstaller | 1.4.0 | The Apache Software License, Version 2.0 | [files](dependency-licenses/maven-androidx.profileinstaller-profileinstaller-1.4.0/) |
+| maven: androidx.recyclerview:recyclerview | 1.1.0 | The Apache Software License, Version 2.0 | no license or notice file in the artifact; [POM record](dependency-licenses/maven-androidx.recyclerview-recyclerview-1.1.0/) |
+| maven: androidx.resourceinspection:resourceinspection-annotation | 1.0.1 | The Apache Software License, Version 2.0 | no license or notice file in the artifact; [POM record](dependency-licenses/maven-androidx.resourceinspection-resourceinspection-annotation-1.0.1/) |
+| maven: androidx.savedstate:savedstate | 1.4.0 | The Apache Software License, Version 2.0 | adds no artifact to this classpath; [POM record](dependency-licenses/maven-androidx.savedstate-savedstate-1.4.0/) |
+| maven: androidx.savedstate:savedstate-android | 1.4.0 | The Apache Software License, Version 2.0 | [files](dependency-licenses/maven-androidx.savedstate-savedstate-android-1.4.0/) |
+| maven: androidx.savedstate:savedstate-ktx | 1.4.0 | The Apache Software License, Version 2.0 | [files](dependency-licenses/maven-androidx.savedstate-savedstate-ktx-1.4.0/) |
+| maven: androidx.startup:startup-runtime | 1.1.1 | The Apache Software License, Version 2.0 | no license or notice file in the artifact; [POM record](dependency-licenses/maven-androidx.startup-startup-runtime-1.1.1/) |
+| maven: androidx.tracing:tracing | 1.0.0 | The Apache Software License, Version 2.0 | no license or notice file in the artifact; [POM record](dependency-licenses/maven-androidx.tracing-tracing-1.0.0/) |
+| maven: androidx.transition:transition | 1.5.0 | The Apache Software License, Version 2.0 | no license or notice file in the artifact; [POM record](dependency-licenses/maven-androidx.transition-transition-1.5.0/) |
+| maven: androidx.vectordrawable:vectordrawable | 1.1.0 | The Apache Software License, Version 2.0 | no license or notice file in the artifact; [POM record](dependency-licenses/maven-androidx.vectordrawable-vectordrawable-1.1.0/) |
+| maven: androidx.vectordrawable:vectordrawable-animated | 1.1.0 | The Apache Software License, Version 2.0 | no license or notice file in the artifact; [POM record](dependency-licenses/maven-androidx.vectordrawable-vectordrawable-animated-1.1.0/) |
+| maven: androidx.versionedparcelable:versionedparcelable | 1.1.1 | The Apache Software License, Version 2.0 | no license or notice file in the artifact; [POM record](dependency-licenses/maven-androidx.versionedparcelable-versionedparcelable-1.1.1/) |
+| maven: androidx.viewpager2:viewpager2 | 1.0.0 | The Apache Software License, Version 2.0 | no license or notice file in the artifact; [POM record](dependency-licenses/maven-androidx.viewpager2-viewpager2-1.0.0/) |
+| maven: androidx.viewpager:viewpager | 1.0.0 | The Apache Software License, Version 2.0 | no license or notice file in the artifact; [POM record](dependency-licenses/maven-androidx.viewpager-viewpager-1.0.0/) |
+| maven: androidx.webkit:webkit | 1.14.0 | The Apache Software License, Version 2.0 | [files](dependency-licenses/maven-androidx.webkit-webkit-1.14.0/) |
+| maven: com.fasterxml.jackson.core:jackson-annotations | 2.15.3 | The Apache Software License, Version 2.0 | [files](dependency-licenses/maven-com.fasterxml.jackson.core-jackson-annotations-2.15.3/) |
+| maven: com.fasterxml.jackson.core:jackson-core | 2.15.3 | The Apache Software License, Version 2.0 | [files](dependency-licenses/maven-com.fasterxml.jackson.core-jackson-core-2.15.3/) |
+| maven: com.fasterxml.jackson.core:jackson-databind | 2.15.3 | The Apache Software License, Version 2.0 | [files](dependency-licenses/maven-com.fasterxml.jackson.core-jackson-databind-2.15.3/) |
+| maven: com.fasterxml.jackson.datatype:jackson-datatype-json-org | 2.15.3 | The Apache Software License, Version 2.0 | [files](dependency-licenses/maven-com.fasterxml.jackson.datatype-jackson-datatype-json-org-2.15.3/) |
+| maven: com.fasterxml.jackson:jackson-bom | 2.15.3 | Apache License, Version 2.0 | adds no artifact to this classpath; [POM record](dependency-licenses/maven-com.fasterxml.jackson-jackson-bom-2.15.3/) |
+| maven: com.google.android.material:material | 1.12.0 | The Apache Software License, Version 2.0 | no license or notice file in the artifact; [POM record](dependency-licenses/maven-com.google.android.material-material-1.12.0/) |
+| maven: com.google.errorprone:error_prone_annotations | 2.15.0 | Apache 2.0 | no license or notice file in the artifact; [POM record](dependency-licenses/maven-com.google.errorprone-error_prone_annotations-2.15.0/) |
+| maven: com.google.guava:listenablefuture | 1.0 | The Apache Software License, Version 2.0 (declared by its parent POM com.google.guava:guava-parent:26.0-android) | no license or notice file in the artifact; [POM record](dependency-licenses/maven-com.google.guava-listenablefuture-1.0/) |
+| maven: org.jetbrains.kotlin:kotlin-bom | 1.8.22 | The Apache Software License, Version 2.0 | adds no artifact to this classpath; [POM record](dependency-licenses/maven-org.jetbrains.kotlin-kotlin-bom-1.8.22/) |
+| maven: org.jetbrains.kotlin:kotlin-stdlib | 2.2.10 | The Apache License, Version 2.0 | no license or notice file in the artifact; [POM record](dependency-licenses/maven-org.jetbrains.kotlin-kotlin-stdlib-2.2.10/) |
+| maven: org.jetbrains.kotlinx:kotlinx-coroutines-android | 1.9.0 | The Apache Software License, Version 2.0 | no license or notice file in the artifact; [POM record](dependency-licenses/maven-org.jetbrains.kotlinx-kotlinx-coroutines-android-1.9.0/) |
+| maven: org.jetbrains.kotlinx:kotlinx-coroutines-bom | 1.9.0 | The Apache Software License, Version 2.0 | adds no artifact to this classpath; [POM record](dependency-licenses/maven-org.jetbrains.kotlinx-kotlinx-coroutines-bom-1.9.0/) |
+| maven: org.jetbrains.kotlinx:kotlinx-coroutines-core | 1.9.0 | The Apache Software License, Version 2.0 | adds no artifact to this classpath; [POM record](dependency-licenses/maven-org.jetbrains.kotlinx-kotlinx-coroutines-core-1.9.0/) |
+| maven: org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm | 1.9.0 | The Apache Software License, Version 2.0 | no license or notice file in the artifact; [POM record](dependency-licenses/maven-org.jetbrains.kotlinx-kotlinx-coroutines-core-jvm-1.9.0/) |
+| maven: org.jetbrains.kotlinx:kotlinx-serialization-bom | 1.7.3 | The Apache Software License, Version 2.0 | adds no artifact to this classpath; [POM record](dependency-licenses/maven-org.jetbrains.kotlinx-kotlinx-serialization-bom-1.7.3/) |
+| maven: org.jetbrains.kotlinx:kotlinx-serialization-core | 1.7.3 | The Apache Software License, Version 2.0 | adds no artifact to this classpath; [POM record](dependency-licenses/maven-org.jetbrains.kotlinx-kotlinx-serialization-core-1.7.3/) |
+| maven: org.jetbrains.kotlinx:kotlinx-serialization-core-jvm | 1.7.3 | The Apache Software License, Version 2.0 | no license or notice file in the artifact; [POM record](dependency-licenses/maven-org.jetbrains.kotlinx-kotlinx-serialization-core-jvm-1.7.3/) |
+| maven: org.jetbrains:annotations | 23.0.0 | The Apache Software License, Version 2.0 | no license or notice file in the artifact; [POM record](dependency-licenses/maven-org.jetbrains-annotations-23.0.0/) |
+| maven: org.jspecify:jspecify | 1.0.0 | The Apache License, Version 2.0 | no license or notice file in the artifact; [POM record](dependency-licenses/maven-org.jspecify-jspecify-1.0.0/) |
 
 ## Build tool (npm packages)
 

@@ -176,7 +176,7 @@ test('native messages that describe the desktop launcher are worded for the mobi
       error instanceof ApiError && error.status === status && error.code === code && error.message === expected);
   };
   await failsWith(401, 'session_required', launch, 'Your session has ended. Choose Open a new session to continue.');
-  await failsWith(400, 'demo_mode', sample, 'Rivian account access is unavailable in sample mode. Open My Rivian Data (not the Sample entry) to sign in.');
+  await failsWith(400, 'demo_mode', sample, 'Rivian account access is unavailable in sample mode. To sign in, open the app from its other icon, the one without (Sample) in its name.');
   await failsWith(401, 'account_auth_required', launch, launch);
   await failsWith(400, 'constructor', sample, sample);
 
@@ -194,6 +194,21 @@ test('native messages that describe the desktop launcher are worded for the mobi
   globalThis.fetch = async () => new Response(JSON.stringify({ error: { code: 'session_required', message: launch } }), { status: 401 });
   await assert.rejects(request('/api/vehicles'), (error: unknown) =>
     error instanceof ApiError && error.status === 401 && error.code === 'session_required' && error.message === launch);
+});
+
+test('the sample entry points to the account entry in words that hold for every launcher name', async () => {
+  const { nativeMessage } = await import('../src/host.ts');
+  native(() => null);
+  const message = nativeMessage('demo_mode', '');
+  // A development build and a release candidate have different names under their icons.
+  const gradle = readFileSync(new URL('../../mobile/gen/android/app/build.gradle.kts', import.meta.url), 'utf8');
+  const names = (placeholder: string) => [...(gradle.match(new RegExp(`"${placeholder}"\\] =\\s*(.+)`))?.[1] ?? '').matchAll(/"(My[^"]*)"/g)].map(match => match[1]);
+  const account = names('appLabel'), sample = names('sampleLabel');
+  assert.equal(account.length, 2);
+  assert.equal(sample.length, 2);
+  for (const name of [...account, ...sample]) assert.ok(!message.includes(name), name);
+  assert.match(message, /the one without \(Sample\) in its name/);
+  assert.ok(sample.every(name => name.includes('(Sample)')) && account.every(name => !name.includes('(Sample)')));
 });
 
 test('only the mobile app refuses an outdated WebView', async () => {

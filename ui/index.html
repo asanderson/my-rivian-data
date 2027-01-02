@@ -5,11 +5,18 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#f5f6f1" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <meta name="description" content="My Rivian Data — built to give Rivian owners easy access to data from the vehicles they own. This prototype uses synthetic data." />
-    <title>My Rivian Data · Offline demo</title>
+    <meta name="description" content="My Rivian Data — built to give Rivian owners easy access to data from the vehicles they own." />
+    <title>My Rivian Data</title>
   </head>
   <body>
-    <div id="root"></div>
+    <!-- React replaces the note when the interface starts. A browser too old to read the script
+         keeps it, and styles.css shows it after a delay. -->
+    <div id="root">
+      <div class="startup-note">
+        <p><strong>My Rivian Data has not started.</strong></p>
+        <p>This browser or Android System WebView is probably too old. Update your browser, or on Android update Android System WebView and Chrome from your app store, then open My Rivian Data again.</p>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -45,11 +45,11 @@ export function refuseArguments(args) {
 }
 
 /**
- * The revision shown in the app. `changes` is what git reports as uncommitted in
- * tracked files: a development build says so, and a release build stops.
+ * The revision shown in the app. `changes` is what git reports as changed or
+ * untracked: a development build says so, and a release build stops.
  */
 export function sourceRevision({ revision, changes, channel }) {
   if (changes.trim() === '') return revision;
-  if (channel === 'release') throw new Error('There are uncommitted changes to tracked files. Commit them before a release-channel build.');
+  if (channel === 'release') throw new Error('There are uncommitted changes or untracked files. Commit or remove them before a release-channel build.');
   return `${revision}-dirty`;
 }

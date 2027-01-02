@@ -1,0 +1,16 @@
+{
+  "module": "androidx.lifecycle:lifecycle-process:2.10.0",
+  "licenses": [
+    {
+      "name": "The Apache Software License, Version 2.0",
+      "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+    }
+  ],
+  "declaredBy": "androidx.lifecycle:lifecycle-process:2.10.0",
+  "artifacts": [
+    "lifecycle-process-2.10.0.aar"
+  ],
+  "noticeFiles": {
+    "META-INF/androidx/lifecycle/lifecycle-process/LICENSE.txt": "809fa1ed21450f59827d1e9aec720bbc4b687434fa22283c6cb5dd82a47ab9c0"
+  }
+}

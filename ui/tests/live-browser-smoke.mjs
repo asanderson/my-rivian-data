@@ -71,6 +71,7 @@ try {
   const entryScript = await page.evaluate(() => new URL(document.querySelector('script[type="module"][src]').src).pathname);
   await page.getByRole('heading', { name: 'Connect your Rivian account', exact: true }).waitFor();
   assert.equal(await page.getByText('Offline demo', { exact: true }).count(), 0);
+  assert.equal(await page.title(), 'My Rivian Data', 'A live page title must not name sample mode.');
   assert.equal(await page.locator('.owner-data').count(), 0);
   await page.screenshot({ path: path.join(screenshots, 'live-sign-in.png'), fullPage: true });
   const storage = () => page.evaluate(() => ({ local: Object.keys(localStorage), session: Object.keys(sessionStorage) }));
@@ -81,6 +82,7 @@ try {
   await cookieOnlyPage.goto(origin, { waitUntil: 'networkidle' });
   await cookieOnlyPage.getByRole('heading', { name: 'Open a fresh session.', exact: true }).waitFor();
   assert.equal(await cookieOnlyPage.getByRole('button', { name: 'Open a new session', exact: true }).count(), 0, 'The desktop page must not offer a mobile session control.');
+  assert.equal(await cookieOnlyPage.title(), 'My Rivian Data', 'The page title names no mode while it is unknown.');
   await cookieOnlyPage.close();
 
   let accountState = 'signed_out';

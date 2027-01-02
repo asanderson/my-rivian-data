@@ -1,5 +1,19 @@
+// The classpath of the plugins below: buildscript-gradle.lockfile.
+buildscript {
+    dependencyLocking {
+        lockAllConfigurations()
+        lockMode = LockMode.STRICT
+    }
+}
+
 plugins {
     `kotlin-dsl`
+}
+
+// What this project compiles and runs with: gradle.lockfile.
+dependencyLocking {
+    lockAllConfigurations()
+    lockMode = LockMode.STRICT
 }
 
 gradlePlugin {

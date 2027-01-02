@@ -1,0 +1,4 @@
+V2 Signer: certificate DN: CN=My Rivian Data development build (no publisher identity)
+V2 Signer: certificate SHA-256 digest: c692a1ca33ada92782a55517e5b8338542e8d2dc91d1505d061397d8528bce4d
+V2 Signer: certificate SHA-1 digest: d63110cc3c386623d051dece4667e68d662e9579
+V2 Signer: certificate MD5 digest: c432cb0f1a6be9bfa1738a4b440e41d7

@@ -1,0 +1,14 @@
+{
+  "module": "org.jspecify:jspecify:1.0.0",
+  "licenses": [
+    {
+      "name": "The Apache License, Version 2.0",
+      "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+    }
+  ],
+  "declaredBy": "org.jspecify:jspecify:1.0.0",
+  "artifacts": [
+    "jspecify-1.0.0.jar"
+  ],
+  "noticeFiles": {}
+}

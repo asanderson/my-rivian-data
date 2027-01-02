@@ -1,0 +1,17 @@
+{
+  "module": "com.fasterxml.jackson.datatype:jackson-datatype-json-org:2.15.3",
+  "licenses": [
+    {
+      "name": "The Apache Software License, Version 2.0",
+      "url": "https://www.apache.org/licenses/LICENSE-2.0.txt"
+    }
+  ],
+  "declaredBy": "com.fasterxml.jackson.datatype:jackson-datatype-json-org:2.15.3",
+  "artifacts": [
+    "jackson-datatype-json-org-2.15.3.jar"
+  ],
+  "noticeFiles": {
+    "META-INF/LICENSE": "713eb53860bd112655daa3c7fec7fc30a840541972a7d0b2d525d8391e00eb38",
+    "META-INF/NOTICE": "7347397a0665f6898b32894a1869a514251abef7da7620902b0e57c5026cf1ed"
+  }
+}

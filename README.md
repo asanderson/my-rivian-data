@@ -11,6 +11,12 @@ vehicle compatibility are still unverified.** This is an independent community
 project, not affiliated with Rivian. See [status and acceptance limits](docs/STATUS.md)
 before treating a development build as a supported release.
 
+An **Android app** with the same views is built from the same code. It is a
+development build that you install yourself from an APK file; it is not in any app
+store, and it has not been tried on a physical device or with a real Rivian
+account. See the [Android owner guide](docs/ANDROID-OWNER-GUIDE.md) for
+step-by-step installation.
+
 ## For vehicle owners
 
 | View | Information shown when Rivian supplies it |
@@ -63,7 +69,8 @@ labeled sample readings, accepts no Rivian credentials and does not contact Rivi
 A built executable embeds the interface and WASM module. Rust, Node.js, npm and a
 separate web server are not runtime requirements. Native installer, integrity,
 rollback and signing workflows are implemented; actual signing, notarization and
-clean-machine acceptance remain external release gates. Android/iOS apps are not
+clean-machine acceptance remain external release gates. The Android app is
+available only as a development APK that you install yourself; an iOS app is not
 implemented.
 
 ![Installation and startup: install a matching package, launch locally and sign in](docs/diagrams/installation-startup.png)
@@ -84,10 +91,12 @@ not expand the catalog or create a generic GraphQL proxy. Native live telemetry
 subscribes only to eleven reviewed read topics.
 
 Phase I preserves the chosen Rust/Axum host, React interface and shared Rust/WASM
-validation. Phase II will reuse Rust and React through Tauri native invocations
-on Android/iOS; those mobile hosts are not implemented.
+validation. The Android host links the same Rust crates into Tauri and invokes
+fixed native commands without an Axum server; an iOS host is not implemented.
 
 - [Developer guide](docs/DEVELOPER-GUIDE.md)
+- [Android owner guide](docs/ANDROID-OWNER-GUIDE.md)
+- [Android developer guide](docs/ANDROID-DEVELOPER-GUIDE.md)
 - [Architecture, security boundary and data flow](docs/ARCHITECTURE.md)
 - [API coverage and source provenance](docs/API-COVERAGE.md)
 - [Standalone PNG diagrams and editable sources](docs/diagrams/README.md)

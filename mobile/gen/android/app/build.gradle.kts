@@ -102,6 +102,53 @@ rust {
     rootDirRel = "../../../"
 }
 
+// Dependency lock and checksums.
+//
+// Gradle resolves this project to exactly the versions in gradle.lockfile, and accepts
+// only files whose SHA-256 is in ../gradle/verification-metadata.xml; otherwise the
+// build fails. :tauri-android, which the Tauri CLI takes from the tauri crate, the build
+// scripts and buildSrc have locks of their own: ../tauri-android.lockfile,
+// ../buildscript-gradle.lockfile and the two in ../buildSrc.
+//
+// No lock covers:
+// - implementationDependenciesMetadata, see below;
+// - what the Android plugin resolves outside named configurations, such as aapt2.
+// Their files still need a checksum. Only source and Javadoc archives (*-sources.jar,
+// *-javadoc.jar), which are for an IDE to show, are trusted by name without one.
+//
+// To change a dependency or the tauri crate, run scripts/android-build.mjs once, which
+// writes the files that settings.gradle and this script include, then edit the version
+// and run, in mobile/gen/android:
+//
+//   ./gradlew --write-locks --write-verification-metadata sha256 :app:dependencies \
+//       :tauri-android:dependencies :app:assembleUniversalRelease \
+//       -x :app:rustBuildUniversalRelease
+//   node ../../../scripts/android-notices.mjs
+//
+// Review what that changes, and remove the checksums of versions no longer used:
+// Gradle keeps them.
+//
+// The checksums were written on Linux. Another host needs its own build of aapt2,
+// which has no checksum here yet: run the same Gradle command there and commit what
+// it adds.
+dependencyLocking {
+    lockAllConfigurations()
+    lockMode = LockMode.STRICT
+}
+project(":tauri-android") {
+    dependencyLocking {
+        lockAllConfigurations()
+        lockMode = LockMode.STRICT
+        // Its own directory is in the Cargo registry, outside this repository.
+        lockFile = rootProject.file("tauri-android.lockfile")
+    }
+}
+// A Kotlin Multiplatform helper that no build uses. It cannot resolve an Android library
+// project such as :tauri-android, so it can have no lock state.
+configurations.matching { it.name == "implementationDependenciesMetadata" }.configureEach {
+    resolutionStrategy.deactivateDependencyLocking()
+}
+
 dependencies {
     implementation("androidx.webkit:webkit:1.14.0")
     implementation("androidx.appcompat:appcompat:1.7.1")

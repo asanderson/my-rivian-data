@@ -1,0 +1,14 @@
+{
+  "module": "androidx.viewpager:viewpager:1.0.0",
+  "licenses": [
+    {
+      "name": "The Apache Software License, Version 2.0",
+      "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+    }
+  ],
+  "declaredBy": "androidx.viewpager:viewpager:1.0.0",
+  "artifacts": [
+    "viewpager-1.0.0.aar"
+  ],
+  "noticeFiles": {}
+}

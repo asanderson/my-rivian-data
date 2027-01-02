@@ -23,6 +23,7 @@ function fixtureRoot() {
   writeFileSync(path.join(dir, '.github/workflows/verify.yml'), 'run: rustup toolchain install 1.99.0 --profile minimal\n');
   writeFileSync(path.join(dir, '.github/workflows/release.yml'), '- run: rustup toolchain install 1.99.0 --profile minimal\n- run: rustup toolchain install 1.99.0 --profile minimal\n');
   writeFileSync(path.join(dir, '.github/workflows/android.yml'), 'run: rustup toolchain install 1.99.0 --profile minimal\n');
+  writeFileSync(path.join(dir, '.github/workflows/android-release.yml'), 'run: rustup toolchain install 1.99.0 --profile minimal\n');
   writeFileSync(path.join(dir, 'docs/DEVELOPER-GUIDE.md'), 'Rust is pinned to 1.99.0, with rustfmt.\n');
   writeFileSync(path.join(dir, 'docs/STATUS.md'), 'Linux checks use the pinned Rust 1.99.0 toolchain.\n');
   writeFileSync(path.join(dir, 'docs/THIRD-PARTY-NOTICES.md'), 'notices for 1.99.0\n');
@@ -46,6 +47,7 @@ test('a toolchain bump rewrites every pin together and reports evidence that sti
   assert.equal(pinnedToolchain(dir), '1.99.1');
   assert.equal(readFileSync(path.join(dir, '.github/workflows/release.yml'), 'utf8').match(/1\.99\.1/gu).length, 2);
   assert.equal(readFileSync(path.join(dir, '.github/workflows/android.yml'), 'utf8'), 'run: rustup toolchain install 1.99.1 --profile minimal\n');
+  assert.equal(readFileSync(path.join(dir, '.github/workflows/android-release.yml'), 'utf8'), 'run: rustup toolchain install 1.99.1 --profile minimal\n');
   assert.equal(readFileSync(path.join(dir, 'docs/DEVELOPER-GUIDE.md'), 'utf8'), 'Rust is pinned to 1.99.1, with rustfmt.\n');
   assert.deepEqual(rewritePins('1.99.1', dir), []);
   assert.deepEqual(staleMentions('1.99.0', dir), ['docs/STATUS.md', 'docs/THIRD-PARTY-NOTICES.md', 'docs/dependency-licenses/rust-1.99.0/']);

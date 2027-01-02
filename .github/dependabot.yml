@@ -3,12 +3,21 @@
 # Actions stay SHA-pinned (Dependabot keeps the version comment in step).
 # The Rust toolchain pin is outside Dependabot's reach; the upstream-toolchain
 # workflow covers it on the same cadence.
+# A pull request that changes a lock also needs the notices of what it brings:
+# run node scripts/notices.mjs (Cargo.lock, ui/package-lock.json) or
+# node scripts/android-notices.mjs (the locks under mobile/) on its branch and
+# commit the result. Until then its checks fail.
 # No explicit labels: Dependabot then applies (and creates) its default
 # 'dependencies' label itself; a custom labels list must already exist.
 version: 2
 updates:
+  # The desktop and mobile workspaces have separate locks that must agree on every
+  # crate they share (scripts/check-mobile-lock.mjs), so one entry covers both and
+  # its group puts the updates of both locks into one pull request.
   - package-ecosystem: cargo
-    directory: /
+    directories:
+      - /
+      - /mobile
     schedule:
       interval: cron
       cronjob: "52 6 * * *"   # nightly, 06:52 UTC
@@ -17,7 +26,8 @@ updates:
     groups:
       cargo-minor-and-patch:
         update-types: [minor, patch]
-      # Major bumps stay one PR each.
+      # Major bumps stay one PR each. If one of a shared crate changes only one of
+      # the locks, make the same change in the other on its branch.
 
   - package-ecosystem: npm
     directory: /ui
@@ -34,6 +44,37 @@ updates:
     groups:
       npm-minor-and-patch:
         update-types: [minor, patch]
+
+  # The Tauri CLI. It follows the policy of the Tauri crates in mobile/Cargo.toml:
+  # the minor versions move together. Dependabot cannot change an npm package and a
+  # crate in one pull request, so when it proposes a new minor version here, change
+  # the crates (and @tauri-apps/api in ui/) by hand on the same branch.
+  - package-ecosystem: npm
+    directory: /mobile
+    schedule:
+      interval: cron
+      cronjob: "52 6 * * *"
+    commit-message:
+      prefix: "deps"
+    versioning-strategy: increase
+    groups:
+      mobile-npm-minor-and-patch:
+        update-types: [minor, patch]
+
+  # Gradle accepts only locked versions with a recorded checksum, so these pull
+  # requests fail until the lock files and gradle/verification-metadata.xml are
+  # regenerated on their branch. The comment on dependency locks in
+  # mobile/gen/android/app/build.gradle.kts has the commands.
+  - package-ecosystem: gradle
+    directory: /mobile/gen/android
+    schedule:
+      interval: cron
+      cronjob: "52 6 * * *"
+    commit-message:
+      prefix: "deps"
+    groups:
+      android-gradle:
+        patterns: ["*"]
 
   - package-ecosystem: github-actions
     directory: /

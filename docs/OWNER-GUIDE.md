@@ -41,8 +41,9 @@ Use **Use a different account** to start over.
 A built app does not require Rust, Node.js, npm or a separate web server. Each
 package is specific to its operating system and architecture. Signed packages
 and notarization require completed release evidence; no such success is claimed
-here. Android/iOS applications are not implemented. A mobile-width browser layout
-is not a phone application.
+here. An Android app is available as a development APK that you install yourself;
+see the [Android owner guide](ANDROID-OWNER-GUIDE.md). An iOS application is not
+implemented. A mobile-width browser layout is not a phone application.
 
 ![Install a matching package, start locally, and sign in](diagrams/installation-startup.png)
 
@@ -165,10 +166,11 @@ Closing the browser tab alone does not stop the app. A portable terminal launch
 can also be stopped with Ctrl+C. Closing or stopping the process clears its memory
 but preserves any explicitly remembered session.
 
-Disconnecting or ending the session attempts remote Rivian logout. Local access
-is removed even if the network fails; remote revocation cannot be guaranteed when
-Rivian is unreachable. If saved-session deletion fails, the app reports that
-separately. Unlock the credential store and retry the indicated removal step.
+**Disconnect account** also asks Rivian to sign out the session; **End session**
+does not contact Rivian. Local access is removed even if the network fails; remote
+revocation cannot be guaranteed when Rivian is unreachable. If saved-session
+deletion fails, the app reports that separately. Unlock the credential store and
+retry the indicated removal step.
 When using `--session-only`, the app does not access saved entries, including to
 delete an entry saved by an earlier launch.
 

@@ -1,0 +1,133 @@
+name: Build signed Android release candidate
+
+# Started by hand only, and only from the default branch. Publishes nothing: the result
+# is one workflow artifact. Missing or malformed signing inputs stop it before anything
+# is built. The other steps are those of android.yml, which
+# scripts/tests/android-release-workflow.test.mjs compares.
+#
+# The preflight and the signing script refuse any other ref, but a branch can carry its
+# own copy of both. What keeps the secrets from other branches is the android-release
+# environment: limit its deployment branches to the default branch and require a reviewer.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-release
+  cancel-in-progress: false
+
+env:
+  RIVIAN_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+
+jobs:
+  signing-preflight:
+    runs-on: ubuntu-24.04
+    environment: android-release
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - name: Require the keystore, its expected certificate and the manifest-signing key
+        env:
+          RIVIAN_ANDROID_KEYSTORE_BASE64: ${{ secrets.RIVIAN_ANDROID_KEYSTORE_BASE64 }}
+          RIVIAN_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.RIVIAN_ANDROID_KEYSTORE_PASSWORD }}
+          RIVIAN_ANDROID_KEY_ALIAS: ${{ secrets.RIVIAN_ANDROID_KEY_ALIAS }}
+          RIVIAN_ANDROID_CERT_SHA256: ${{ secrets.RIVIAN_ANDROID_CERT_SHA256 }}
+          RIVIAN_RELEASE_GPG_KEY: ${{ secrets.RIVIAN_RELEASE_GPG_KEY }}
+          RIVIAN_RELEASE_GPG_PASSPHRASE: ${{ secrets.RIVIAN_RELEASE_GPG_PASSPHRASE }}
+        run: node scripts/android-release-preflight.mjs
+  candidate:
+    needs: signing-preflight
+    runs-on: ubuntu-24.04
+    environment: android-release
+    timeout-minutes: 120
+    env:
+      RIVIAN_ANDROID_CHANNEL: release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - name: Require the signing inputs again in this job
+        env:
+          RIVIAN_ANDROID_KEYSTORE_BASE64: ${{ secrets.RIVIAN_ANDROID_KEYSTORE_BASE64 }}
+          RIVIAN_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.RIVIAN_ANDROID_KEYSTORE_PASSWORD }}
+          RIVIAN_ANDROID_KEY_ALIAS: ${{ secrets.RIVIAN_ANDROID_KEY_ALIAS }}
+          RIVIAN_ANDROID_CERT_SHA256: ${{ secrets.RIVIAN_ANDROID_CERT_SHA256 }}
+          RIVIAN_RELEASE_GPG_KEY: ${{ secrets.RIVIAN_RELEASE_GPG_KEY }}
+          RIVIAN_RELEASE_GPG_PASSPHRASE: ${{ secrets.RIVIAN_RELEASE_GPG_PASSPHRASE }}
+        run: node scripts/android-release-preflight.mjs
+      - name: Use the runner's JDK 21 and newest installed NDK
+        run: |
+          test -d "$JAVA_HOME_21_X64" && test -d "$ANDROID_NDK_LATEST_HOME"
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          echo "NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
+      - name: Install pinned Rust toolchain with Android targets
+        run: rustup toolchain install 1.101.0 --profile minimal --component rustfmt --component clippy --target wasm32-unknown-unknown --target aarch64-linux-android --target armv7-linux-androideabi --target x86_64-linux-android
+      - name: Install WebKitGTK headers for the host-side command tests
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev
+      - name: Install locked dependencies and matching WASM CLI
+        run: node scripts/setup.mjs
+      - name: Mobile host checks (format, lint, command tests, lock parity, notices)
+        run: node scripts/android-verify.mjs
+      - name: Check the Gradle wrapper against the checksums Gradle publishes
+        run: node scripts/check-gradle-wrapper.mjs --online
+      # The key is on disk from here until the removal step below.
+      - name: Write the release key outside the repository
+        env:
+          RIVIAN_ANDROID_KEYSTORE_BASE64: ${{ secrets.RIVIAN_ANDROID_KEYSTORE_BASE64 }}
+          RIVIAN_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.RIVIAN_ANDROID_KEYSTORE_PASSWORD }}
+          RIVIAN_ANDROID_KEY_ALIAS: ${{ secrets.RIVIAN_ANDROID_KEY_ALIAS }}
+        run: node scripts/android-release-key.mjs "$RUNNER_TEMP"
+      # Builds from the checked-out commit, then refuses an APK that is not signed by
+      # one key with the expected certificate, is not the expected app or does not match
+      # that commit.
+      - name: Build, check and package the APK with checksums, SBOMs, notices and corresponding source
+        env:
+          RIVIAN_ANDROID_CERT_SHA256: ${{ secrets.RIVIAN_ANDROID_CERT_SHA256 }}
+        run: node scripts/android-package.mjs
+      # On every path, and before the emulator starts. Gradle's configuration cache and its
+      # daemon can hold the passwords too.
+      - name: Remove the signing key
+        if: always()
+        run: |
+          rm -rf "$RUNNER_TEMP/my-rivian-data-release.jks" mobile/gen/android/keystore.properties mobile/gen/android/.gradle/configuration-cache
+          pkill -f GradleDaemon || test $? -eq 1
+      - name: Allow hardware acceleration for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Emulator smoke test of the packaged APK
+        run: node scripts/android-smoke.mjs --start-emulator
+      - name: Upload smoke test diagnostics
+        # A job that reaches its time limit is cancelled, not failed.
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-smoke-diagnostics
+          path: dist/android-smoke-diagnostics/
+          if-no-files-found: ignore
+          retention-days: 3
+      # The remaining steps run only when every step above passed.
+      - name: Sign the checksum manifest with the release GPG key
+        env:
+          RIVIAN_ANDROID_CERT_SHA256: ${{ secrets.RIVIAN_ANDROID_CERT_SHA256 }}
+          RIVIAN_RELEASE_GPG_KEY: ${{ secrets.RIVIAN_RELEASE_GPG_KEY }}
+          RIVIAN_RELEASE_GPG_PASSPHRASE: ${{ secrets.RIVIAN_RELEASE_GPG_PASSPHRASE }}
+        run: node scripts/sign-android-manifest.mjs dist/android
+      - name: Upload signed release candidate
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: verified-signed-android-release-candidate
+          path: dist/android/*
+          if-no-files-found: error
+          retention-days: 7

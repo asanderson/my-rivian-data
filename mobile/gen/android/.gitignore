@@ -23,5 +23,5 @@ keystore.properties
 *.jks
 *.keystore
 
-# Kotlin compiler state.
-/.kotlin
+# Kotlin compiler state, here and in buildSrc.
+.kotlin

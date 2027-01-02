@@ -95,7 +95,7 @@ export function stopsLiveUpdatesWhenHidden(): boolean { return hostKind() === 'a
 // flag. Neither is possible inside the mobile app, and views show them verbatim.
 const ANDROID_MESSAGES = new Map<string, string>([
   ['session_required', 'Your session has ended. Choose Open a new session to continue.'],
-  ['demo_mode', 'Rivian account access is unavailable in sample mode. Open My Rivian Data (not the Sample entry) to sign in.'],
+  ['demo_mode', 'Rivian account access is unavailable in sample mode. To sign in, open the app from its other icon, the one without (Sample) in its name.'],
 ]);
 export function nativeMessage(code: string, message: string): string {
   return (hostKind() === 'android' ? ANDROID_MESSAGES.get(code) : undefined) ?? message;

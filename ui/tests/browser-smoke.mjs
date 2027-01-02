@@ -56,6 +56,18 @@ try {
       window.__cspViolations.push(`${event.violatedDirective}: ${event.blockedURI}`);
     });
   });
+  // Watches from the first parse on: the note for old browsers must never show on a normal start.
+  await page.addInitScript(() => {
+    window.__startupNote = { seen: false, shown: false };
+    const note = () => document.querySelector('.startup-note');
+    new MutationObserver(() => { if (note()) window.__startupNote.seen = true; }).observe(document, { childList: true, subtree: true });
+    // Judged per frame: no frame is drawn before the stylesheet in the head has loaded.
+    const frame = () => {
+      if (note() && getComputedStyle(note()).visibility !== 'hidden') window.__startupNote.shown = true;
+      requestAnimationFrame(frame);
+    };
+    frame();
+  });
   await page.goto(launchUrl, { waitUntil: 'networkidle' });
   assert.equal(new URL(page.url()).hash, '', 'The launcher fragment must be removed immediately.');
   const ownerNavigation = page.getByRole('navigation', { name: 'Owner features' });
@@ -64,6 +76,9 @@ try {
   const checkWidth = async label => assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, `${label} must have no horizontal overflow.`);
   await page.getByRole('heading', { name: 'Your vehicles. Your data.', exact: true }).waitFor();
   await ownerData('Demo R1T').waitFor();
+  assert.equal(await page.title(), 'My Rivian Data · Offline demo', 'Sample mode must be named in the page title.');
+  assert.deepEqual(await page.evaluate(() => window.__startupNote), { seen: true, shown: false }, 'The note for old browsers must stay hidden on a normal start.');
+  assert.equal(await page.locator('.startup-note').count(), 0, 'The interface must replace the note for old browsers.');
   const entryScript = await page.evaluate(() => new URL(document.querySelector('script[type="module"][src]').src).pathname);
   assert.equal(await page.getByText('About and licenses', { exact: true }).count(), 0, 'The desktop page must not show the mobile About panel.');
   assert.equal(await page.locator('.developer-view').count(), 0, 'Raw API tools must not appear in the owner workspace.');
@@ -230,7 +245,19 @@ try {
   // An intentionally simulated HTTP 503 is expected; actual script/resource errors are not.
   assert.deepEqual(browserErrors.filter(message => !message.includes('503 (Service Unavailable)')), [], 'Unexpected browser errors.');
   assert.deepEqual([...scriptRequests], [entryScript], 'The desktop page must request only its entry script, never the native bridge chunk.');
-  console.log('PASS: owner feature views, vehicle switching/stale replies/retry, developer raw request+response, validation, blocked controls, reload/logout, CSP, desktop/mobile layout.');
+  // A browser that cannot run the interface: the built page alone must explain itself.
+  const oldBrowser = await browser.newPage();
+  await oldBrowser.route('**/assets/*.js', route => route.abort());
+  await oldBrowser.goto(new URL('/', launchUrl).href);
+  const note = oldBrowser.locator('.startup-note');
+  const readable = oldBrowser.getByRole('paragraph').filter({ hasText: 'My Rivian Data has not started.' });
+  assert.equal(await note.count(), 1, 'The built page must carry the note for old browsers.');
+  assert.equal(await note.isVisible(), false, 'The note must not show at once.');
+  assert.equal(await readable.count(), 0, 'Assistive technology must not find the note before it shows.');
+  await note.waitFor({ state: 'visible', timeout: 20_000 });
+  assert.equal(await readable.count(), 1, 'Assistive technology must find the note once it shows.');
+  await oldBrowser.close();
+  console.log('PASS: owner feature views, vehicle switching/stale replies/retry, developer raw request+response, validation, blocked controls, reload/logout, CSP, desktop/mobile layout, note for browsers too old to start.');
   console.log('Token-free screenshots: artifacts/screenshots/{desktop,mobile,charging,vehicle-health,location,developer,developer-mobile}.png');
 } catch (error) {
   console.error(`Browser smoke failed: ${sanitize(error instanceof Error ? error.message : error)}`);

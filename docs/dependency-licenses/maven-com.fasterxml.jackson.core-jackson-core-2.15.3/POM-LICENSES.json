@@ -1,0 +1,20 @@
+{
+  "module": "com.fasterxml.jackson.core:jackson-core:2.15.3",
+  "licenses": [
+    {
+      "name": "The Apache Software License, Version 2.0",
+      "url": "https://www.apache.org/licenses/LICENSE-2.0.txt"
+    }
+  ],
+  "declaredBy": "com.fasterxml.jackson.core:jackson-core:2.15.3",
+  "artifacts": [
+    "jackson-core-2.15.3.jar"
+  ],
+  "noticeFiles": {
+    "META-INF/FastDoubleParser-LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "META-INF/FastDoubleParser-NOTICE": "2ab080dba155f30307a3ad98a6b0ab6526fd1f6745de92436ad54dba8a7940f9",
+    "META-INF/LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "META-INF/NOTICE": "0a0042db627fe915c6a1d9ef74927af5081446063e8888494be6718d692dd2b8",
+    "META-INF/bigint-LICENSE": "800a2a1fa6141763161e6d9ea5ceb283152ef3695dad10cee7243b63b9986c9f"
+  }
+}

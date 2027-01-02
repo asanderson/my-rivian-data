@@ -1,0 +1,14 @@
+{
+  "module": "com.google.errorprone:error_prone_annotations:2.15.0",
+  "licenses": [
+    {
+      "name": "Apache 2.0",
+      "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+    }
+  ],
+  "declaredBy": "com.google.errorprone:error_prone_annotations:2.15.0",
+  "artifacts": [
+    "error_prone_annotations-2.15.0.jar"
+  ],
+  "noticeFiles": {}
+}

@@ -1,29 +1,62 @@
 # Third-party notices
 
-This index covers every registry package in the locked Cargo dependency graph,
-including target-specific, optional and development dependencies, and every
-package in the npm lock. It is deliberately broader than the dependencies linked
-into one desktop executable. Original published license, copyright, AUTHORS and
-notice files are retained verbatim under `dependency-licenses/`; nested notice
-paths are preserved. For Cargo packages that omit license files from their
-published archive, pinned upstream or owning-project license files and provenance
-are included. Declared terms below come from Cargo package metadata or the npm
-lock, without inventing missing license grants.
+This index covers every registry package in `Cargo.lock`, including
+target-specific, optional, build and development dependencies, many of which
+are not linked into a desktop executable, every package in
+`ui/package-lock.json`, and the Rust standard library of the toolchain pinned
+in `rust-toolchain.toml`. It does not cover the libraries of the operating
+system, or tools that are not locked in this repository, such as Node.js, the
+Rust compiler and NSIS, including what NSIS puts into a Windows installer.
+Packages that only the Android app locks, and the libraries that Gradle puts
+into the APK, are listed in
+[the Android notices](ANDROID-THIRD-PARTY-NOTICES.md).
 
-The bundled React/react-dom/scheduler runtime and Tauri API bridge notices are included. npm build
-packages are not distributed as dependency binaries in the desktop payload;
-their available installed notice files are included for source-build attribution.
-Optional npm packages for other platforms that are not installed on this host
-are indexed from the lock as metadata only. This does not claim that absent
-optional build-package notice files were retrieved or that those binaries are
-redistributed. Cargo package archive digests and npm integrity digests are recorded
-in the accompanying locked-manifest SBOMs.
+`scripts/notices.mjs` writes this file, and `node scripts/notices.mjs --check`,
+which `scripts/verify.mjs` runs, fails when it does not match what the locks
+call for. Do not edit it by hand.
 
-The Rust 1.99.0 library notices are in `dependency-licenses/rust-1.99.0/`.
-Project source uses the repository's GNU GPLv3 license (`GPL-3.0-only`);
-these notices preserve the separate terms of third-party dependencies. Retained
-historical notice directories may exceed the active lock inventory; their
-presence is not a claim that those versions are linked into the current build.
+License names are the terms each package declares in its published manifest or,
+for npm packages, in the lock; for the Rust standard library, they are the terms
+its notice file states, and that file lists the exceptions. No license grant is
+invented.
+
+Notice files are retained under `dependency-licenses/`. Those of packages are
+verbatim copies from the published package or, where `UPSTREAM-SOURCE.json`
+beside them says so, from the upstream source it names. For a package version
+with no directory yet, the generator copies the files of the published package,
+at any depth outside a nested `node_modules`, whose names begin with license,
+licence, copying, copyright, notice, authors, unlicense or patents or end in
+`.LICENSE`, and third-party notice files such as `ThirdPartyNotices.txt` and
+`THIRD-PARTY-LICENSE`. Nested files keep their paths, and a file named like
+program source, structured data or an image is not taken for a notice. An npm
+package that needs notices of its own, has none retained and is not installed
+where the generator runs is downloaded from the address in
+`ui/package-lock.json` and checked against the lock's integrity digest before
+it is unpacked. A directory that already holds files is left as it is, so one
+made before these rules can differ from what they would take. A package marked
+as publishing none has no file that these rules take. The Rust library's
+`COPYRIGHT-library.html` is a verbatim copy from the installed toolchain,
+retained in `dependency-licenses/rust-1.101.0/`.
+
+A platform binary of an npm tool is a package that the tool lists as optional,
+that is named after it (the tool's name and a hyphen, or the npm scope that
+carries the tool's name), that has the same version and declared license, and
+that the lock marks optional and limits to some systems or processors. The
+binary's row links the tool's files, and the generator retains none for the
+binary itself.
+
+The npm packages that the lock does not mark as development dependencies are the
+interface's runtime dependencies, which are bundled into the page the app
+ships. The npm build packages are not distributed as dependency binaries in the
+desktop payload; their retained notices are for source-build attribution.
+`scripts/package.mjs` puts SBOMs beside the desktop packages it builds, which
+record the Cargo archive digests and npm integrity digests from the locks.
+
+Project source uses the repository's GNU GPLv3 license (`GPL-3.0-only`); these
+notices preserve the separate terms of third-party dependencies. Directories for
+versions no longer locked may remain under `dependency-licenses/`, which the
+Android notices share; their presence is not a claim that those versions are
+part of the current build.
 
 | Component | Version | Declared license | Included notices |
 | --- | --- | --- | --- |
@@ -63,8 +96,8 @@ presence is not a claim that those versions are linked into the current build.
 | combine | 4.6.8 | MIT | [files](dependency-licenses/combine-4.6.8/) |
 | concurrent-queue | 2.5.0 | Apache-2.0 OR MIT | [files](dependency-licenses/concurrent-queue-2.5.0/) |
 | const-oid | 0.10.2 | Apache-2.0 OR MIT | [files](dependency-licenses/const-oid-0.10.2/) |
-| core-foundation | 0.9.4 | MIT OR Apache-2.0 | [files](dependency-licenses/core-foundation-0.9.4/) |
 | core-foundation | 0.10.1 | MIT OR Apache-2.0 | [files](dependency-licenses/core-foundation-0.10.1/) |
+| core-foundation | 0.9.4 | MIT OR Apache-2.0 | [files](dependency-licenses/core-foundation-0.9.4/) |
 | core-foundation-sys | 0.8.7 | MIT OR Apache-2.0 | [files](dependency-licenses/core-foundation-sys-0.8.7/) |
 | cpufeatures | 0.2.17 | MIT OR Apache-2.0 | [files](dependency-licenses/cpufeatures-0.2.17/) |
 | cpufeatures | 0.3.1 | MIT OR Apache-2.0 | [files](dependency-licenses/cpufeatures-0.3.1/) |
@@ -104,8 +137,7 @@ presence is not a claim that those versions are linked into the current build.
 | futures-util | 0.3.34 | MIT OR Apache-2.0 | [files](dependency-licenses/futures-util-0.3.34/) |
 | generic-array | 0.14.7 | MIT | [files](dependency-licenses/generic-array-0.14.7/) |
 | getrandom | 0.2.17 | MIT OR Apache-2.0 | [files](dependency-licenses/getrandom-0.2.17/) |
-| getrandom | 0.3.4 | MIT OR Apache-2.0 | [files](dependency-licenses/getrandom-0.3.4/) |
-| getrandom | 0.4.3 | MIT OR Apache-2.0 | [files](dependency-licenses/getrandom-0.4.3/) |
+| getrandom | 0.4.4 | MIT OR Apache-2.0 | [files](dependency-licenses/getrandom-0.4.4/) |
 | hashbrown | 0.17.1 | MIT OR Apache-2.0 | [files](dependency-licenses/hashbrown-0.17.1/) |
 | hermit-abi | 0.5.3 | MIT OR Apache-2.0 | [files](dependency-licenses/hermit-abi-0.5.3/) |
 | hex | 0.4.3 | MIT OR Apache-2.0 | [files](dependency-licenses/hex-0.4.3/) |
@@ -154,7 +186,7 @@ presence is not a claim that those versions are linked into the current build.
 | memoffset | 0.9.1 | MIT | [files](dependency-licenses/memoffset-0.9.1/) |
 | mime | 0.3.17 | MIT OR Apache-2.0 | [files](dependency-licenses/mime-0.3.17/) |
 | mime_guess | 2.0.5 | MIT | [files](dependency-licenses/mime_guess-2.0.5/) |
-| mio | 1.2.4 | MIT | [files](dependency-licenses/mio-1.2.4/) |
+| mio | 1.2.6 | MIT | [files](dependency-licenses/mio-1.2.6/) |
 | ndk-context | 0.1.1 | MIT OR Apache-2.0 | [files](dependency-licenses/ndk-context-0.1.1/) (upstream/owning-project license with pinned provenance) |
 | nix | 0.29.0 | MIT | [files](dependency-licenses/nix-0.29.0/) |
 | num | 0.4.3 | MIT OR Apache-2.0 | [files](dependency-licenses/num-0.4.3/) |
@@ -192,16 +224,12 @@ presence is not a claim that those versions are linked into the current build.
 | quinn-proto | 0.11.19 | MIT OR Apache-2.0 | [files](dependency-licenses/quinn-proto-0.11.19/) |
 | quinn-udp | 0.5.16 | MIT OR Apache-2.0 | [files](dependency-licenses/quinn-udp-0.5.16/) |
 | quote | 1.0.47 | MIT OR Apache-2.0 | [files](dependency-licenses/quote-1.0.47/) |
-| r-efi | 5.3.0 | MIT OR Apache-2.0 OR LGPL-2.1-or-later | [files](dependency-licenses/r-efi-5.3.0/) |
-| r-efi | 6.0.0 | MIT OR Apache-2.0 OR LGPL-2.1-or-later | [files](dependency-licenses/r-efi-6.0.0/) |
-| rand | 0.8.8 | MIT OR Apache-2.0 | [files](dependency-licenses/rand-0.8.8/) |
-| rand | 0.9.5 | MIT OR Apache-2.0 | [files](dependency-licenses/rand-0.9.5/) |
+| r-efi | 7.2.0 | MIT OR Apache-2.0 OR LGPL-2.1-or-later | [files](dependency-licenses/r-efi-7.2.0/) |
 | rand | 0.10.3 | MIT OR Apache-2.0 | [files](dependency-licenses/rand-0.10.3/) |
+| rand | 0.8.8 | MIT OR Apache-2.0 | [files](dependency-licenses/rand-0.8.8/) |
 | rand_chacha | 0.3.1 | MIT OR Apache-2.0 | [files](dependency-licenses/rand_chacha-0.3.1/) |
-| rand_chacha | 0.9.0 | MIT OR Apache-2.0 | [files](dependency-licenses/rand_chacha-0.9.0/) |
-| rand_core | 0.6.4 | MIT OR Apache-2.0 | [files](dependency-licenses/rand_core-0.6.4/) |
-| rand_core | 0.9.5 | MIT OR Apache-2.0 | [files](dependency-licenses/rand_core-0.9.5/) |
 | rand_core | 0.10.1 | MIT OR Apache-2.0 | [files](dependency-licenses/rand_core-0.10.1/) |
+| rand_core | 0.6.4 | MIT OR Apache-2.0 | [files](dependency-licenses/rand_core-0.6.4/) |
 | rand_pcg | 0.10.2 | MIT OR Apache-2.0 | [files](dependency-licenses/rand_pcg-0.10.2/) |
 | redox_users | 0.5.3 | MIT | [files](dependency-licenses/redox_users-0.5.3/) |
 | regex | 1.13.2 | MIT OR Apache-2.0 | [files](dependency-licenses/regex-1.13.2/) |
@@ -209,9 +237,9 @@ presence is not a claim that those versions are linked into the current build.
 | regex-syntax | 0.8.12 | MIT OR Apache-2.0 | [files](dependency-licenses/regex-syntax-0.8.12/) |
 | reqwest | 0.12.28 | MIT OR Apache-2.0 | [files](dependency-licenses/reqwest-0.12.28/) |
 | ring | 0.17.14 | Apache-2.0 AND ISC | [files](dependency-licenses/ring-0.17.14/) |
-| rust-embed | 8.13.0 | MIT | [files](dependency-licenses/rust-embed-8.13.0/) |
-| rust-embed-impl | 8.13.0 | MIT | [files](dependency-licenses/rust-embed-impl-8.13.0/) |
-| rust-embed-utils | 8.13.0 | MIT | [files](dependency-licenses/rust-embed-utils-8.13.0/) |
+| rust-embed | 8.14.0 | MIT | [files](dependency-licenses/rust-embed-8.14.0/) |
+| rust-embed-impl | 8.14.0 | MIT | [files](dependency-licenses/rust-embed-impl-8.14.0/) |
+| rust-embed-utils | 8.14.0 | MIT | [files](dependency-licenses/rust-embed-utils-8.14.0/) |
 | rustc-hash | 2.1.3 | Apache-2.0 OR MIT | [files](dependency-licenses/rustc-hash-2.1.3/) |
 | rustc_version | 0.4.1 | MIT OR Apache-2.0 | [files](dependency-licenses/rustc_version-0.4.1/) |
 | rustix | 1.1.5 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | [files](dependency-licenses/rustix-1.1.5/) |
@@ -226,14 +254,15 @@ presence is not a claim that those versions are linked into the current build.
 | security-framework | 3.7.0 | MIT OR Apache-2.0 | [files](dependency-licenses/security-framework-3.7.0/) |
 | security-framework-sys | 2.17.0 | MIT OR Apache-2.0 | [files](dependency-licenses/security-framework-sys-2.17.0/) |
 | semver | 1.0.28 | MIT OR Apache-2.0 | [files](dependency-licenses/semver-1.0.28/) |
-| serde | 1.0.229 | MIT OR Apache-2.0 | [files](dependency-licenses/serde-1.0.229/) |
-| serde_core | 1.0.229 | MIT OR Apache-2.0 | [files](dependency-licenses/serde_core-1.0.229/) |
-| serde_derive | 1.0.229 | MIT OR Apache-2.0 | [files](dependency-licenses/serde_derive-1.0.229/) |
-| serde_json | 1.0.151 | MIT OR Apache-2.0 | [files](dependency-licenses/serde_json-1.0.151/) |
+| serde | 1.0.230 | MIT OR Apache-2.0 | [files](dependency-licenses/serde-1.0.230/) |
+| serde_core | 1.0.230 | MIT OR Apache-2.0 | [files](dependency-licenses/serde_core-1.0.230/) |
+| serde_derive | 1.0.230 | MIT OR Apache-2.0 | [files](dependency-licenses/serde_derive-1.0.230/) |
+| serde_json | 1.0.157 | MIT OR Apache-2.0 | [files](dependency-licenses/serde_json-1.0.157/) |
 | serde_path_to_error | 0.1.20 | MIT OR Apache-2.0 | [files](dependency-licenses/serde_path_to_error-0.1.20/) |
 | serde_repr | 0.1.21 | MIT OR Apache-2.0 | [files](dependency-licenses/serde_repr-0.1.21/) |
 | serde_urlencoded | 0.7.1 | MIT/Apache-2.0 | [files](dependency-licenses/serde_urlencoded-0.7.1/) |
 | sha1 | 0.10.7 | MIT OR Apache-2.0 | [files](dependency-licenses/sha1-0.10.7/) |
+| sha1 | 0.11.0 | MIT OR Apache-2.0 | [files](dependency-licenses/sha1-0.11.0/) |
 | sha2 | 0.10.9 | MIT OR Apache-2.0 | [files](dependency-licenses/sha2-0.10.9/) |
 | sha2 | 0.11.0 | MIT OR Apache-2.0 | [files](dependency-licenses/sha2-0.11.0/) |
 | shlex | 2.0.1 | MIT OR Apache-2.0 | [files](dependency-licenses/shlex-2.0.1/) |
@@ -252,18 +281,18 @@ presence is not a claim that those versions are linked into the current build.
 | synstructure | 0.14.0 | MIT | [files](dependency-licenses/synstructure-0.14.0/) |
 | tempfile | 3.27.0 | MIT OR Apache-2.0 | [files](dependency-licenses/tempfile-3.27.0/) |
 | thiserror | 1.0.69 | MIT OR Apache-2.0 | [files](dependency-licenses/thiserror-1.0.69/) |
-| thiserror | 2.0.21 | MIT OR Apache-2.0 | [files](dependency-licenses/thiserror-2.0.21/) |
+| thiserror | 2.0.28 | MIT OR Apache-2.0 | [files](dependency-licenses/thiserror-2.0.28/) |
 | thiserror-impl | 1.0.69 | MIT OR Apache-2.0 | [files](dependency-licenses/thiserror-impl-1.0.69/) |
-| thiserror-impl | 2.0.21 | MIT OR Apache-2.0 | [files](dependency-licenses/thiserror-impl-2.0.21/) |
+| thiserror-impl | 2.0.28 | MIT OR Apache-2.0 | [files](dependency-licenses/thiserror-impl-2.0.28/) |
 | time | 0.3.55 | MIT OR Apache-2.0 | [files](dependency-licenses/time-0.3.55/) |
 | time-core | 0.1.9 | MIT OR Apache-2.0 | [files](dependency-licenses/time-core-0.1.9/) |
 | time-macros | 0.2.32 | MIT OR Apache-2.0 | [files](dependency-licenses/time-macros-0.2.32/) |
 | tinystr | 0.8.4 | Unicode-3.0 | [files](dependency-licenses/tinystr-0.8.4/) |
 | tinyvec | 1.13.3 | Zlib OR Apache-2.0 OR MIT | [files](dependency-licenses/tinyvec-1.13.3/) |
-| tokio | 1.53.2 | MIT | [files](dependency-licenses/tokio-1.53.2/) |
+| tokio | 1.55.1 | MIT | [files](dependency-licenses/tokio-1.55.1/) |
 | tokio-macros | 2.7.2 | MIT | [files](dependency-licenses/tokio-macros-2.7.2/) |
 | tokio-rustls | 0.26.6 | MIT OR Apache-2.0 | [files](dependency-licenses/tokio-rustls-0.26.6/) |
-| tokio-tungstenite | 0.28.0 | MIT | [files](dependency-licenses/tokio-tungstenite-0.28.0/) |
+| tokio-tungstenite | 0.30.0 | MIT | [files](dependency-licenses/tokio-tungstenite-0.30.0/) |
 | toml_datetime | 1.1.3+spec-1.1.0 | MIT OR Apache-2.0 | [files](dependency-licenses/toml_datetime-1.1.3+spec-1.1.0/) |
 | toml_edit | 0.25.17+spec-1.1.0 | MIT OR Apache-2.0 | [files](dependency-licenses/toml_edit-0.25.17+spec-1.1.0/) |
 | toml_parser | 1.1.7+spec-1.1.0 | MIT OR Apache-2.0 | [files](dependency-licenses/toml_parser-1.1.7+spec-1.1.0/) |
@@ -275,21 +304,19 @@ presence is not a claim that those versions are linked into the current build.
 | tracing-attributes | 0.1.31 | MIT | [files](dependency-licenses/tracing-attributes-0.1.31/) |
 | tracing-core | 0.1.36 | MIT | [files](dependency-licenses/tracing-core-0.1.36/) |
 | try-lock | 0.2.5 | MIT | [files](dependency-licenses/try-lock-0.2.5/) |
-| tungstenite | 0.28.0 | MIT OR Apache-2.0 | [files](dependency-licenses/tungstenite-0.28.0/) |
+| tungstenite | 0.30.0 | MIT OR Apache-2.0 | [files](dependency-licenses/tungstenite-0.30.0/) |
 | typenum | 1.20.1 | MIT OR Apache-2.0 | [files](dependency-licenses/typenum-1.20.1/) |
 | uds_windows | 1.2.1 | MIT | [files](dependency-licenses/uds_windows-1.2.1/) |
 | unicase | 2.10.0 | MIT OR Apache-2.0 | [files](dependency-licenses/unicase-2.10.0/) |
 | unicode-ident | 1.0.26 | (MIT OR Apache-2.0) AND Unicode-3.0 | [files](dependency-licenses/unicode-ident-1.0.26/) |
 | untrusted | 0.9.0 | ISC | [files](dependency-licenses/untrusted-0.9.0/) |
 | url | 2.5.8 | MIT OR Apache-2.0 | [files](dependency-licenses/url-2.5.8/) |
-| utf-8 | 0.7.6 | MIT OR Apache-2.0 | [files](dependency-licenses/utf-8-0.7.6/) |
 | utf8_iter | 1.0.4 | Apache-2.0 OR MIT | [files](dependency-licenses/utf8_iter-1.0.4/) |
 | vcpkg | 0.2.15 | MIT/Apache-2.0 | [files](dependency-licenses/vcpkg-0.2.15/) |
 | version_check | 0.9.5 | MIT/Apache-2.0 | [files](dependency-licenses/version_check-0.9.5/) |
 | walkdir | 2.5.0 | Unlicense/MIT | [files](dependency-licenses/walkdir-2.5.0/) |
 | want | 0.3.2 | MIT | [files](dependency-licenses/want-0.3.2/) |
 | wasi | 0.11.1+wasi-snapshot-preview1 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | [files](dependency-licenses/wasi-0.11.1+wasi-snapshot-preview1/) |
-| wasip2 | 1.0.4+wasi-0.2.12 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | [files](dependency-licenses/wasip2-1.0.4+wasi-0.2.12/) |
 | wasm-bindgen | 0.2.129 | MIT OR Apache-2.0 | [files](dependency-licenses/wasm-bindgen-0.2.129/) |
 | wasm-bindgen-futures | 0.4.79 | MIT OR Apache-2.0 | [files](dependency-licenses/wasm-bindgen-futures-0.4.79/) |
 | wasm-bindgen-macro | 0.2.129 | MIT OR Apache-2.0 | [files](dependency-licenses/wasm-bindgen-macro-0.2.129/) |
@@ -297,13 +324,14 @@ presence is not a claim that those versions are linked into the current build.
 | wasm-bindgen-shared | 0.2.129 | MIT OR Apache-2.0 | [files](dependency-licenses/wasm-bindgen-shared-0.2.129/) |
 | web-sys | 0.3.106 | MIT OR Apache-2.0 | [files](dependency-licenses/web-sys-0.3.106/) |
 | web-time | 1.1.0 | MIT OR Apache-2.0 | [files](dependency-licenses/web-time-1.1.0/) |
-| webbrowser | 1.2.4 | MIT OR Apache-2.0 | [files](dependency-licenses/webbrowser-1.2.4/) |
+| webbrowser | 1.2.9 | MIT OR Apache-2.0 | [files](dependency-licenses/webbrowser-1.2.9/) |
 | webpki-roots | 0.26.11 | CDLA-Permissive-2.0 | [files](dependency-licenses/webpki-roots-0.26.11/) |
 | webpki-roots | 1.0.9 | CDLA-Permissive-2.0 | [files](dependency-licenses/webpki-roots-1.0.9/) |
 | winapi | 0.3.9 | MIT/Apache-2.0 | [files](dependency-licenses/winapi-0.3.9/) |
 | winapi-i686-pc-windows-gnu | 0.4.0 | MIT/Apache-2.0 | [files](dependency-licenses/winapi-i686-pc-windows-gnu-0.4.0/) (upstream/owning-project license with pinned provenance) |
 | winapi-util | 0.1.11 | Unlicense OR MIT | [files](dependency-licenses/winapi-util-0.1.11/) |
 | winapi-x86_64-pc-windows-gnu | 0.4.0 | MIT/Apache-2.0 | [files](dependency-licenses/winapi-x86_64-pc-windows-gnu-0.4.0/) (upstream/owning-project license with pinned provenance) |
+| windows-link | 0.101.0 | MIT OR Apache-2.0 | [files](dependency-licenses/windows-link-0.101.0/) |
 | windows-link | 0.2.1 | MIT OR Apache-2.0 | [files](dependency-licenses/windows-link-0.2.1/) |
 | windows-sys | 0.45.0 | MIT OR Apache-2.0 | [files](dependency-licenses/windows-sys-0.45.0/) |
 | windows-sys | 0.52.0 | MIT OR Apache-2.0 | [files](dependency-licenses/windows-sys-0.52.0/) |
@@ -337,7 +365,6 @@ presence is not a claim that those versions are linked into the current build.
 | windows_x86_64_msvc | 0.52.6 | MIT OR Apache-2.0 | [files](dependency-licenses/windows_x86_64_msvc-0.52.6/) |
 | windows_x86_64_msvc | 0.53.1 | MIT OR Apache-2.0 | [files](dependency-licenses/windows_x86_64_msvc-0.53.1/) |
 | winnow | 1.0.4 | MIT | [files](dependency-licenses/winnow-1.0.4/) |
-| wit-bindgen | 0.57.1 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | [files](dependency-licenses/wit-bindgen-0.57.1/) |
 | writeable | 0.6.4 | Unicode-3.0 | [files](dependency-licenses/writeable-0.6.4/) |
 | xdg-home | 1.3.0 | MIT | [files](dependency-licenses/xdg-home-1.3.0/) |
 | yoke | 0.8.3 | Unicode-3.0 | [files](dependency-licenses/yoke-0.8.3/) |
@@ -349,7 +376,7 @@ presence is not a claim that those versions are linked into the current build.
 | zerocopy-derive | 0.8.63 | BSD-2-Clause OR Apache-2.0 OR MIT | [files](dependency-licenses/zerocopy-derive-0.8.63/) |
 | zerofrom | 0.1.8 | Unicode-3.0 | [files](dependency-licenses/zerofrom-0.1.8/) |
 | zerofrom-derive | 0.1.8 | Unicode-3.0 | [files](dependency-licenses/zerofrom-derive-0.1.8/) |
-| zeroize | 1.9.1 | Apache-2.0 OR MIT | [files](dependency-licenses/zeroize-1.9.1/) |
+| zeroize | 1.9.2 | Apache-2.0 OR MIT | [files](dependency-licenses/zeroize-1.9.2/) |
 | zeroize_derive | 1.5.0 | Apache-2.0 OR MIT | [files](dependency-licenses/zeroize_derive-1.5.0/) |
 | zerotrie | 0.2.5 | Unicode-3.0 | [files](dependency-licenses/zerotrie-0.2.5/) |
 | zerovec | 0.11.8 | Unicode-3.0 | [files](dependency-licenses/zerovec-0.11.8/) |
@@ -358,77 +385,81 @@ presence is not a claim that those versions are linked into the current build.
 | zvariant | 4.2.0 | MIT | [files](dependency-licenses/zvariant-4.2.0/) |
 | zvariant_derive | 4.2.0 | MIT | [files](dependency-licenses/zvariant_derive-4.2.0/) |
 | zvariant_utils | 2.1.0 | MIT | [files](dependency-licenses/zvariant_utils-2.1.0/) |
-| npm: @oxc-project/types | 0.153.0 | MIT | [files](dependency-licenses/npm-oxc-project-types-0.153.0/) |
-| npm: @rolldown/binding-android-arm-eabi | 1.2.13 | MIT | Metadata only; optional build package not installed on this host |
-| npm: @rolldown/binding-android-arm64 | 1.2.13 | MIT | Metadata only; optional build package not installed on this host |
-| npm: @rolldown/binding-darwin-arm64 | 1.2.13 | MIT | Metadata only; optional build package not installed on this host |
-| npm: @rolldown/binding-darwin-x64 | 1.2.13 | MIT | Metadata only; optional build package not installed on this host |
-| npm: @rolldown/binding-freebsd-x64 | 1.2.13 | MIT | Metadata only; optional build package not installed on this host |
-| npm: @rolldown/binding-linux-arm-gnueabihf | 1.2.13 | MIT | Metadata only; optional build package not installed on this host |
-| npm: @rolldown/binding-linux-arm64-gnu | 1.2.13 | MIT | Metadata only; optional build package not installed on this host |
-| npm: @rolldown/binding-linux-arm64-musl | 1.2.13 | MIT | Metadata only; optional build package not installed on this host |
-| npm: @rolldown/binding-linux-ppc64-gnu | 1.2.13 | MIT | Metadata only; optional build package not installed on this host |
-| npm: @rolldown/binding-linux-s390x-gnu | 1.2.13 | MIT | Metadata only; optional build package not installed on this host |
-| npm: @rolldown/binding-linux-x64-gnu | 1.2.13 | MIT | Metadata only; no license file in published build package |
-| npm: @rolldown/binding-linux-x64-musl | 1.2.13 | MIT | Metadata only; no license file in published build package |
-| npm: @rolldown/binding-openharmony-arm64 | 1.2.13 | MIT | Metadata only; optional build package not installed on this host |
-| npm: @rolldown/binding-win32-arm64-msvc | 1.2.13 | MIT | Metadata only; optional build package not installed on this host |
-| npm: @rolldown/binding-win32-x64-msvc | 1.2.13 | MIT | Metadata only; optional build package not installed on this host |
-| npm: @rolldown/pluginutils | 1.0.1 | MIT | [files](dependency-licenses/npm-rolldown-pluginutils-1.0.1/) |
+| npm: @oxc-project/types | 0.164.0 | MIT | [files](dependency-licenses/npm-oxc-project-types-0.164.0/) |
+| npm: @rolldown/binding-android-arm-eabi | 1.6.0 | MIT | platform binary of npm: rolldown; that package's [files](dependency-licenses/npm-rolldown-1.6.0/) are retained once |
+| npm: @rolldown/binding-android-arm64 | 1.6.0 | MIT | platform binary of npm: rolldown; that package's [files](dependency-licenses/npm-rolldown-1.6.0/) are retained once |
+| npm: @rolldown/binding-darwin-arm64 | 1.6.0 | MIT | platform binary of npm: rolldown; that package's [files](dependency-licenses/npm-rolldown-1.6.0/) are retained once |
+| npm: @rolldown/binding-darwin-x64 | 1.6.0 | MIT | platform binary of npm: rolldown; that package's [files](dependency-licenses/npm-rolldown-1.6.0/) are retained once |
+| npm: @rolldown/binding-freebsd-x64 | 1.6.0 | MIT | platform binary of npm: rolldown; that package's [files](dependency-licenses/npm-rolldown-1.6.0/) are retained once |
+| npm: @rolldown/binding-linux-arm-gnueabihf | 1.6.0 | MIT | platform binary of npm: rolldown; that package's [files](dependency-licenses/npm-rolldown-1.6.0/) are retained once |
+| npm: @rolldown/binding-linux-arm64-gnu | 1.6.0 | MIT | platform binary of npm: rolldown; that package's [files](dependency-licenses/npm-rolldown-1.6.0/) are retained once |
+| npm: @rolldown/binding-linux-arm64-musl | 1.6.0 | MIT | platform binary of npm: rolldown; that package's [files](dependency-licenses/npm-rolldown-1.6.0/) are retained once |
+| npm: @rolldown/binding-linux-ppc64-gnu | 1.6.0 | MIT | platform binary of npm: rolldown; that package's [files](dependency-licenses/npm-rolldown-1.6.0/) are retained once |
+| npm: @rolldown/binding-linux-s390x-gnu | 1.6.0 | MIT | platform binary of npm: rolldown; that package's [files](dependency-licenses/npm-rolldown-1.6.0/) are retained once |
+| npm: @rolldown/binding-linux-x64-gnu | 1.6.0 | MIT | platform binary of npm: rolldown; that package's [files](dependency-licenses/npm-rolldown-1.6.0/) are retained once |
+| npm: @rolldown/binding-linux-x64-musl | 1.6.0 | MIT | platform binary of npm: rolldown; that package's [files](dependency-licenses/npm-rolldown-1.6.0/) are retained once |
+| npm: @rolldown/binding-openharmony-arm64 | 1.6.0 | MIT | platform binary of npm: rolldown; that package's [files](dependency-licenses/npm-rolldown-1.6.0/) are retained once |
+| npm: @rolldown/binding-wasm32-wasi | 1.6.0 | MIT | platform binary of npm: rolldown; that package's [files](dependency-licenses/npm-rolldown-1.6.0/) are retained once |
+| npm: @rolldown/binding-win32-arm64-msvc | 1.6.0 | MIT | platform binary of npm: rolldown; that package's [files](dependency-licenses/npm-rolldown-1.6.0/) are retained once |
+| npm: @rolldown/binding-win32-x64-msvc | 1.6.0 | MIT | platform binary of npm: rolldown; that package's [files](dependency-licenses/npm-rolldown-1.6.0/) are retained once |
+| npm: @rolldown/pluginutils | 1.1.2 | MIT | [files](dependency-licenses/npm-rolldown-pluginutils-1.1.2/) |
 | npm: @tauri-apps/api | 2.13.0 | Apache-2.0 OR MIT | [files](dependency-licenses/npm-tauri-apps-api-2.13.0/) |
-| npm: @types/react | 19.3.0 | MIT | [files](dependency-licenses/npm-types-react-19.3.0/) |
+| npm: @types/react | 19.3.4 | MIT | [files](dependency-licenses/npm-types-react-19.3.4/) |
 | npm: @types/react-dom | 19.3.0 | MIT | [files](dependency-licenses/npm-types-react-dom-19.3.0/) |
-| npm: @typescript/typescript-aix-ppc64 | 7.0.2 | Apache-2.0 | Metadata only; optional build package not installed on this host |
-| npm: @typescript/typescript-darwin-arm64 | 7.0.2 | Apache-2.0 | Metadata only; optional build package not installed on this host |
-| npm: @typescript/typescript-darwin-x64 | 7.0.2 | Apache-2.0 | Metadata only; optional build package not installed on this host |
-| npm: @typescript/typescript-freebsd-arm64 | 7.0.2 | Apache-2.0 | Metadata only; optional build package not installed on this host |
-| npm: @typescript/typescript-freebsd-x64 | 7.0.2 | Apache-2.0 | Metadata only; optional build package not installed on this host |
-| npm: @typescript/typescript-linux-arm | 7.0.2 | Apache-2.0 | Metadata only; optional build package not installed on this host |
-| npm: @typescript/typescript-linux-arm64 | 7.0.2 | Apache-2.0 | Metadata only; optional build package not installed on this host |
-| npm: @typescript/typescript-linux-loong64 | 7.0.2 | Apache-2.0 | Metadata only; optional build package not installed on this host |
-| npm: @typescript/typescript-linux-mips64el | 7.0.2 | Apache-2.0 | Metadata only; optional build package not installed on this host |
-| npm: @typescript/typescript-linux-ppc64 | 7.0.2 | Apache-2.0 | Metadata only; optional build package not installed on this host |
-| npm: @typescript/typescript-linux-riscv64 | 7.0.2 | Apache-2.0 | Metadata only; optional build package not installed on this host |
-| npm: @typescript/typescript-linux-s390x | 7.0.2 | Apache-2.0 | Metadata only; optional build package not installed on this host |
-| npm: @typescript/typescript-linux-x64 | 7.0.2 | Apache-2.0 | [files](dependency-licenses/npm-typescript-typescript-linux-x64-7.0.2/) |
-| npm: @typescript/typescript-netbsd-arm64 | 7.0.2 | Apache-2.0 | Metadata only; optional build package not installed on this host |
-| npm: @typescript/typescript-netbsd-x64 | 7.0.2 | Apache-2.0 | Metadata only; optional build package not installed on this host |
-| npm: @typescript/typescript-openbsd-arm64 | 7.0.2 | Apache-2.0 | Metadata only; optional build package not installed on this host |
-| npm: @typescript/typescript-openbsd-x64 | 7.0.2 | Apache-2.0 | Metadata only; optional build package not installed on this host |
-| npm: @typescript/typescript-sunos-x64 | 7.0.2 | Apache-2.0 | Metadata only; optional build package not installed on this host |
-| npm: @typescript/typescript-win32-arm64 | 7.0.2 | Apache-2.0 | Metadata only; optional build package not installed on this host |
-| npm: @typescript/typescript-win32-x64 | 7.0.2 | Apache-2.0 | Metadata only; optional build package not installed on this host |
-| npm: @vitejs/plugin-react | 6.1.2 | MIT | [files](dependency-licenses/npm-vitejs-plugin-react-6.1.2/) |
+| npm: @typescript/typescript-aix-ppc64 | 7.1.2 | Apache-2.0 | platform binary of npm: typescript; that package's [files](dependency-licenses/npm-typescript-7.1.2/) are retained once |
+| npm: @typescript/typescript-android-arm64 | 7.1.2 | Apache-2.0 | platform binary of npm: typescript; that package's [files](dependency-licenses/npm-typescript-7.1.2/) are retained once |
+| npm: @typescript/typescript-darwin-arm64 | 7.1.2 | Apache-2.0 | platform binary of npm: typescript; that package's [files](dependency-licenses/npm-typescript-7.1.2/) are retained once |
+| npm: @typescript/typescript-darwin-x64 | 7.1.2 | Apache-2.0 | platform binary of npm: typescript; that package's [files](dependency-licenses/npm-typescript-7.1.2/) are retained once |
+| npm: @typescript/typescript-freebsd-arm64 | 7.1.2 | Apache-2.0 | platform binary of npm: typescript; that package's [files](dependency-licenses/npm-typescript-7.1.2/) are retained once |
+| npm: @typescript/typescript-freebsd-x64 | 7.1.2 | Apache-2.0 | platform binary of npm: typescript; that package's [files](dependency-licenses/npm-typescript-7.1.2/) are retained once |
+| npm: @typescript/typescript-linux-arm | 7.1.2 | Apache-2.0 | platform binary of npm: typescript; that package's [files](dependency-licenses/npm-typescript-7.1.2/) are retained once |
+| npm: @typescript/typescript-linux-arm64 | 7.1.2 | Apache-2.0 | platform binary of npm: typescript; that package's [files](dependency-licenses/npm-typescript-7.1.2/) are retained once |
+| npm: @typescript/typescript-linux-loong64 | 7.1.2 | Apache-2.0 | platform binary of npm: typescript; that package's [files](dependency-licenses/npm-typescript-7.1.2/) are retained once |
+| npm: @typescript/typescript-linux-mips64el | 7.1.2 | Apache-2.0 | platform binary of npm: typescript; that package's [files](dependency-licenses/npm-typescript-7.1.2/) are retained once |
+| npm: @typescript/typescript-linux-ppc64 | 7.1.2 | Apache-2.0 | platform binary of npm: typescript; that package's [files](dependency-licenses/npm-typescript-7.1.2/) are retained once |
+| npm: @typescript/typescript-linux-riscv64 | 7.1.2 | Apache-2.0 | platform binary of npm: typescript; that package's [files](dependency-licenses/npm-typescript-7.1.2/) are retained once |
+| npm: @typescript/typescript-linux-s390x | 7.1.2 | Apache-2.0 | platform binary of npm: typescript; that package's [files](dependency-licenses/npm-typescript-7.1.2/) are retained once |
+| npm: @typescript/typescript-linux-x64 | 7.1.2 | Apache-2.0 | platform binary of npm: typescript; that package's [files](dependency-licenses/npm-typescript-7.1.2/) are retained once |
+| npm: @typescript/typescript-netbsd-arm64 | 7.1.2 | Apache-2.0 | platform binary of npm: typescript; that package's [files](dependency-licenses/npm-typescript-7.1.2/) are retained once |
+| npm: @typescript/typescript-netbsd-x64 | 7.1.2 | Apache-2.0 | platform binary of npm: typescript; that package's [files](dependency-licenses/npm-typescript-7.1.2/) are retained once |
+| npm: @typescript/typescript-openbsd-arm64 | 7.1.2 | Apache-2.0 | platform binary of npm: typescript; that package's [files](dependency-licenses/npm-typescript-7.1.2/) are retained once |
+| npm: @typescript/typescript-openbsd-x64 | 7.1.2 | Apache-2.0 | platform binary of npm: typescript; that package's [files](dependency-licenses/npm-typescript-7.1.2/) are retained once |
+| npm: @typescript/typescript-sunos-x64 | 7.1.2 | Apache-2.0 | platform binary of npm: typescript; that package's [files](dependency-licenses/npm-typescript-7.1.2/) are retained once |
+| npm: @typescript/typescript-win32-arm64 | 7.1.2 | Apache-2.0 | platform binary of npm: typescript; that package's [files](dependency-licenses/npm-typescript-7.1.2/) are retained once |
+| npm: @typescript/typescript-win32-x64 | 7.1.2 | Apache-2.0 | platform binary of npm: typescript; that package's [files](dependency-licenses/npm-typescript-7.1.2/) are retained once |
+| npm: @vitejs/plugin-react | 6.4.0 | MIT | [files](dependency-licenses/npm-vitejs-plugin-react-6.4.0/) |
 | npm: csstype | 3.2.3 | MIT | [files](dependency-licenses/npm-csstype-3.2.3/) |
 | npm: detect-libc | 2.1.2 | Apache-2.0 | [files](dependency-licenses/npm-detect-libc-2.1.2/) |
 | npm: fdir | 6.5.0 | MIT | [files](dependency-licenses/npm-fdir-6.5.0/) |
-| npm: fsevents | 2.3.3 | MIT | Metadata only; optional build package not installed on this host |
+| npm: fsevents | 2.3.3 | MIT | [files](dependency-licenses/npm-fsevents-2.3.3/) |
 | npm: lightningcss | 1.33.0 | MPL-2.0 | [files](dependency-licenses/npm-lightningcss-1.33.0/) |
-| npm: lightningcss-android-arm64 | 1.33.0 | MPL-2.0 | Metadata only; optional build package not installed on this host |
-| npm: lightningcss-darwin-arm64 | 1.33.0 | MPL-2.0 | Metadata only; optional build package not installed on this host |
-| npm: lightningcss-darwin-x64 | 1.33.0 | MPL-2.0 | Metadata only; optional build package not installed on this host |
-| npm: lightningcss-freebsd-x64 | 1.33.0 | MPL-2.0 | Metadata only; optional build package not installed on this host |
-| npm: lightningcss-linux-arm-gnueabihf | 1.33.0 | MPL-2.0 | Metadata only; optional build package not installed on this host |
-| npm: lightningcss-linux-arm64-gnu | 1.33.0 | MPL-2.0 | Metadata only; optional build package not installed on this host |
-| npm: lightningcss-linux-arm64-musl | 1.33.0 | MPL-2.0 | Metadata only; optional build package not installed on this host |
-| npm: lightningcss-linux-x64-gnu | 1.33.0 | MPL-2.0 | [files](dependency-licenses/npm-lightningcss-linux-x64-gnu-1.33.0/) |
-| npm: lightningcss-linux-x64-musl | 1.33.0 | MPL-2.0 | [files](dependency-licenses/npm-lightningcss-linux-x64-musl-1.33.0/) |
-| npm: lightningcss-win32-arm64-msvc | 1.33.0 | MPL-2.0 | Metadata only; optional build package not installed on this host |
-| npm: lightningcss-win32-x64-msvc | 1.33.0 | MPL-2.0 | Metadata only; optional build package not installed on this host |
+| npm: lightningcss-android-arm64 | 1.33.0 | MPL-2.0 | platform binary of npm: lightningcss; that package's [files](dependency-licenses/npm-lightningcss-1.33.0/) are retained once |
+| npm: lightningcss-darwin-arm64 | 1.33.0 | MPL-2.0 | platform binary of npm: lightningcss; that package's [files](dependency-licenses/npm-lightningcss-1.33.0/) are retained once |
+| npm: lightningcss-darwin-x64 | 1.33.0 | MPL-2.0 | platform binary of npm: lightningcss; that package's [files](dependency-licenses/npm-lightningcss-1.33.0/) are retained once |
+| npm: lightningcss-freebsd-x64 | 1.33.0 | MPL-2.0 | platform binary of npm: lightningcss; that package's [files](dependency-licenses/npm-lightningcss-1.33.0/) are retained once |
+| npm: lightningcss-linux-arm-gnueabihf | 1.33.0 | MPL-2.0 | platform binary of npm: lightningcss; that package's [files](dependency-licenses/npm-lightningcss-1.33.0/) are retained once |
+| npm: lightningcss-linux-arm64-gnu | 1.33.0 | MPL-2.0 | platform binary of npm: lightningcss; that package's [files](dependency-licenses/npm-lightningcss-1.33.0/) are retained once |
+| npm: lightningcss-linux-arm64-musl | 1.33.0 | MPL-2.0 | platform binary of npm: lightningcss; that package's [files](dependency-licenses/npm-lightningcss-1.33.0/) are retained once |
+| npm: lightningcss-linux-x64-gnu | 1.33.0 | MPL-2.0 | platform binary of npm: lightningcss; that package's [files](dependency-licenses/npm-lightningcss-1.33.0/) are retained once |
+| npm: lightningcss-linux-x64-musl | 1.33.0 | MPL-2.0 | platform binary of npm: lightningcss; that package's [files](dependency-licenses/npm-lightningcss-1.33.0/) are retained once |
+| npm: lightningcss-win32-arm64-msvc | 1.33.0 | MPL-2.0 | platform binary of npm: lightningcss; that package's [files](dependency-licenses/npm-lightningcss-1.33.0/) are retained once |
+| npm: lightningcss-win32-x64-msvc | 1.33.0 | MPL-2.0 | platform binary of npm: lightningcss; that package's [files](dependency-licenses/npm-lightningcss-1.33.0/) are retained once |
 | npm: nanoid | 3.3.20 | MIT | [files](dependency-licenses/npm-nanoid-3.3.20/) |
+| npm: napi-windows-process-start-time | 0.1.0 | MIT | [files](dependency-licenses/npm-napi-windows-process-start-time-0.1.0/) |
 | npm: picocolors | 1.1.1 | ISC | [files](dependency-licenses/npm-picocolors-1.1.1/) |
 | npm: picomatch | 4.0.7 | MIT | [files](dependency-licenses/npm-picomatch-4.0.7/) |
-| npm: playwright | 1.64.0 | Apache-2.0 | [files](dependency-licenses/npm-playwright-1.64.0/) |
-| npm: playwright-core | 1.64.0 | Apache-2.0 | [files](dependency-licenses/npm-playwright-core-1.64.0/) |
-| npm: postcss | 8.5.29 | MIT | [files](dependency-licenses/npm-postcss-8.5.29/) |
-| npm: react | 19.3.0 | MIT | [files](dependency-licenses/npm-react-19.3.0/) |
-| npm: react-dom | 19.3.0 | MIT | [files](dependency-licenses/npm-react-dom-19.3.0/) |
-| npm: rolldown | 1.2.13 | MIT | [files](dependency-licenses/npm-rolldown-1.2.13/) |
+| npm: playwright | 1.66.1 | Apache-2.0 | [files](dependency-licenses/npm-playwright-1.66.1/) |
+| npm: playwright-core | 1.66.1 | Apache-2.0 | [files](dependency-licenses/npm-playwright-core-1.66.1/) |
+| npm: postcss | 8.5.35 | MIT | [files](dependency-licenses/npm-postcss-8.5.35/) |
+| npm: react | 19.3.1 | MIT | [files](dependency-licenses/npm-react-19.3.1/) |
+| npm: react-dom | 19.3.1 | MIT | [files](dependency-licenses/npm-react-dom-19.3.1/) |
+| npm: rolldown | 1.6.0 | MIT | [files](dependency-licenses/npm-rolldown-1.6.0/) |
 | npm: scheduler | 0.28.0 | MIT | [files](dependency-licenses/npm-scheduler-0.28.0/) |
-| npm: source-map-js | 1.2.2 | BSD-3-Clause | [files](dependency-licenses/npm-source-map-js-1.2.2/) |
+| npm: source-map-js | 1.3.0 | BSD-3-Clause | [files](dependency-licenses/npm-source-map-js-1.3.0/) |
 | npm: tinyglobby | 0.2.17 | MIT | [files](dependency-licenses/npm-tinyglobby-0.2.17/) |
-| npm: typescript | 7.0.2 | Apache-2.0 | [files](dependency-licenses/npm-typescript-7.0.2/) |
-| npm: vite | 8.3.3 | MIT | [files](dependency-licenses/npm-vite-8.3.3/) |
+| npm: typescript | 7.1.2 | Apache-2.0 | [files](dependency-licenses/npm-typescript-7.1.2/) |
+| npm: vite | 8.4.6 | MIT | [files](dependency-licenses/npm-vite-8.4.6/) |
+| Rust standard library | 1.101.0 | Apache-2.0 OR MIT, with the exceptions its notices list | [files](dependency-licenses/rust-1.101.0/) |
 
 ## API research attribution
 
