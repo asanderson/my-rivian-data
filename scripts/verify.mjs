@@ -13,6 +13,10 @@ main(() => {
     .filter(name => name.endsWith('.test.mjs')).sort().map(name => `scripts/tests/${name}`);
   if (deliveryTests.length === 0) throw new Error('Delivery regression tests are missing.');
   run(process.execPath, ['--test', ...deliveryTests]);
+  // The notices check reads every locked package's published manifest, and a
+  // build downloads only the packages of its own platform.
+  run('cargo', ['fetch', '--locked']);
+  run(process.execPath, ['scripts/notices.mjs', '--check']);
   run(process.execPath, ['scripts/check-parity.mjs']);
   console.log('\nBuild and verification passed on this host. See docs/STATUS.md for checks on other platforms.');
 });
