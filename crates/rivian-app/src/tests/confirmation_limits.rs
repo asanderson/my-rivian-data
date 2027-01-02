@@ -15,7 +15,7 @@ fn approve(service: &AppService<()>, admission: Admission, id: &str) -> bool {
         "rename-vehicle".to_owned(),
         json!({"vehicle_id": "vehicle-1", "name": "Adventure truck"}),
         admission.epoch.unwrap(),
-        now.monotonic,
+        now,
     )
 }
 

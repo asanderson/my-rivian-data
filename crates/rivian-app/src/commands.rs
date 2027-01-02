@@ -75,7 +75,7 @@ impl<H> AppService<H> {
             operation_id.to_owned(),
             variables.clone(),
             epoch,
-            now.monotonic,
+            now,
         ) {
             return Err(ServiceError::new(
                 ErrorKind::RateLimited,
@@ -118,24 +118,60 @@ impl<H> AppService<H> {
             .execute_confirmed(&ticket.operation_id, &ticket.variables, ticket.epoch)
             .await
             .map_err(|error| {
-                if matches!(
-                    error.code(),
-                    "command_outcome_unknown"
-                        | "upstream_unavailable"
-                        | "upstream_error"
-                        | "upstream_schema"
-                        | "response_too_large"
-                ) {
-                    ServiceError::new(
-                        ErrorKind::Upstream,
-                        "command_outcome_unknown",
-                        "The change's outcome could not be confirmed. Check the vehicle name before preparing another change; it will not be retried automatically.",
-                    )
-                } else {
-                    ServiceError::from_upstream(error)
-                }
+                unknown_outcome(error.code()).unwrap_or_else(|| ServiceError::from_upstream(error))
             })?;
         self.still_open(admission)?;
         Ok(json!({"mode": "live", "data": data}))
+    }
+}
+
+/// Native failures after which a sent change may still have taken effect. They
+/// share one answer, so the owner checks before trying again. `None` leaves any
+/// other failure to `ServiceError::from_upstream`.
+fn unknown_outcome(code: &str) -> Option<ServiceError> {
+    matches!(
+        code,
+        "command_outcome_unknown"
+            | "upstream_unavailable"
+            | "upstream_error"
+            | "upstream_schema"
+            | "response_too_large"
+    )
+    .then(|| ServiceError::new(
+        ErrorKind::Upstream,
+        "command_outcome_unknown",
+        "The change's outcome could not be confirmed. Check the vehicle name before preparing another change; it will not be retried automatically.",
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_failure_that_may_follow_a_sent_change_reports_an_unknown_outcome() {
+        for code in [
+            "command_outcome_unknown",
+            "upstream_unavailable",
+            "upstream_error",
+            "upstream_schema",
+            "response_too_large",
+        ] {
+            let error = unknown_outcome(code).unwrap_or_else(|| panic!("{code}"));
+            assert_eq!(
+                (error.status(), error.code()),
+                (502, "command_outcome_unknown"),
+                "{code}"
+            );
+        }
+        for code in [
+            "rate_limited",
+            "account_auth_required",
+            "session_revoked",
+            "vehicle_not_owned",
+            "invalid_input",
+        ] {
+            assert_eq!(unknown_outcome(code), None, "{code}");
+        }
     }
 }

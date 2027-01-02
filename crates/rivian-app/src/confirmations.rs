@@ -1,7 +1,7 @@
 //! One-use, short-lived approval records bound to the native account generation.
 use crate::Moment;
 use serde_json::Value;
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, Instant};
 
 const LIFETIME: Duration = Duration::from_secs(120);
 
@@ -23,9 +23,9 @@ impl Confirmations {
         operation_id: String,
         variables: Value,
         epoch: u64,
-        now: Instant,
+        now: Moment,
     ) -> bool {
-        self.0.retain(|ticket| ticket.expires > now);
+        self.0.retain(|ticket| ticket.expires > now.monotonic);
         if self.0.len() >= 8 || self.0.iter().any(|ticket| ticket.id == id) {
             return false;
         }
@@ -34,11 +34,8 @@ impl Confirmations {
             operation_id,
             variables,
             epoch,
-            expires: now + LIFETIME,
-            issued: Moment {
-                monotonic: now,
-                wall: SystemTime::now(),
-            },
+            expires: now.monotonic + LIFETIME,
+            issued: now,
         });
         true
     }
@@ -64,9 +61,10 @@ impl Confirmations {
 mod tests {
     use super::*;
     use serde_json::json;
+    use std::time::SystemTime;
     #[test]
     fn confirmation_runs_once_and_keeps_exact_variables() {
-        let now = Instant::now();
+        let now = Moment::now();
         let mut book = Confirmations::default();
         let variables = json!({"vehicle_id":"vehicle-1","name":"Owner's truck"});
         assert!(book.issue(
@@ -76,30 +74,30 @@ mod tests {
             3,
             now
         ));
-        let ticket = book.consume("nonce", 3, now).unwrap();
+        let ticket = book.consume("nonce", 3, now.monotonic).unwrap();
         assert_eq!(ticket.variables, variables);
-        assert!(book.consume("nonce", 3, now).is_none());
+        assert!(book.consume("nonce", 3, now.monotonic).is_none());
     }
     #[test]
     fn delayed_disconnect_preserves_a_newer_accounts_confirmations() {
-        let now = Instant::now();
+        let now = Moment::now();
         let mut book = Confirmations::default();
         assert!(book.issue("older".into(), "rename-vehicle".into(), json!({}), 42, now));
         assert!(book.issue("newer".into(), "rename-vehicle".into(), json!({}), 43, now));
         book.forget_epoch(42);
-        assert!(book.consume("older", 42, now).is_none());
-        assert!(book.consume("newer", 43, now).is_some());
+        assert!(book.consume("older", 42, now.monotonic).is_none());
+        assert!(book.consume("newer", 43, now.monotonic).is_some());
     }
     #[test]
     fn expiry_wrong_account_and_capacity_fail_closed() {
-        let now = Instant::now();
+        let now = Moment::now();
         let mut book = Confirmations::default();
         assert!(book.issue("a".into(), "rename-vehicle".into(), json!({}), 3, now));
-        assert!(book.consume("a", 4, now).is_none());
-        assert!(book.consume("a", 3, now).is_none());
+        assert!(book.consume("a", 4, now.monotonic).is_none());
+        assert!(book.consume("a", 3, now.monotonic).is_none());
         assert!(book.issue("b".into(), "rename-vehicle".into(), json!({}), 3, now));
         assert!(
-            book.consume("b", 3, now + Duration::from_secs(120))
+            book.consume("b", 3, now.monotonic + Duration::from_secs(120))
                 .is_none()
         );
         for n in 0..8 {
@@ -111,7 +109,25 @@ mod tests {
             "rename-vehicle".into(),
             json!({}),
             3,
-            now + Duration::from_secs(120)
+            Moment {
+                monotonic: now.monotonic + Duration::from_secs(120),
+                ..now
+            }
         ));
+    }
+    #[test]
+    fn both_clocks_of_an_approval_come_from_the_callers_one_read() {
+        // A wall time no clock would give now.
+        let now = Moment {
+            wall: SystemTime::UNIX_EPOCH,
+            ..Moment::now()
+        };
+        let mut book = Confirmations::default();
+        assert!(book.issue("a".into(), "rename-vehicle".into(), json!({}), 3, now));
+        let issued = *book.issued_mut().next().unwrap();
+        assert_eq!(
+            (issued.monotonic, issued.wall),
+            (now.monotonic, SystemTime::UNIX_EPOCH)
+        );
     }
 }
