@@ -116,6 +116,24 @@ export function webViewProvider(output) {
   return { name: found[1], version: found[2], major, supported: major >= MINIMUM_WEBVIEW };
 }
 
+/** Output of: dumpsys window. The window that receives keys; undefined while none does. */
+export function focusedWindow(output) {
+  const title = output.match(/^\s*mCurrentFocus=Window\{\S+ u\d+ ([^}\r\n]+)\}/m)?.[1];
+  return title && { title, package: title.includes('/') ? title.split('/')[0] : '' };
+}
+
+/**
+ * Output of: cmd package resolve-activity --brief for the home category. Until a new
+ * device has set itself up, a stand-in answers: the emulator image's own setup, the
+ * settings app's empty page, or the chooser between several. It leaves no home screen.
+ */
+export function homeActivity(output) {
+  const component = output.match(/^\s*([\w.]+\/[\w.$]+)\s*$/m)?.[1];
+  if (!component) throw new Error(`Cannot read the home activity: ${output.trim().slice(0, 200) || '(no answer)'}`);
+  const [name, activity] = component.split('/');
+  return { component, package: name, standIn: name === 'android' || /setup/i.test(name) || activity.endsWith('FallbackHome') };
+}
+
 /** Output of: aapt2 dump badging FILE.apk */
 export function parseBadging(output) {
   const identity = output.match(/^package: name='([^']+)' versionCode='\d+' versionName='([^']+)'/m);

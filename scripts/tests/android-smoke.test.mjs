@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { acceptedRevisions, centreOf, containsText, findApk, hasText, packageFacts, parseBadging, parseScreen, readsAcross, relevantLog,
+import { acceptedRevisions, centreOf, containsText, findApk, focusedWindow, hasText, homeActivity, packageFacts, parseBadging, parseScreen, readsAcross, relevantLog,
   sampleShown, sampleText, SIGN_IN, smokeOptions, visibleText, webViewProvider } from '../lib/android-smoke.mjs';
 import { root } from '../lib/process.mjs';
 
@@ -129,6 +129,32 @@ test('the WebView provider and its major version are read', () => {
   assert.equal(webViewProvider(dump('Current WebView package (name, version): (com.android.webview, 116.0.1.2)')).supported, true);
   assert.equal(webViewProvider(dump('Current WebView package (name, version): (com.android.webview, 115.9.9.9)')).supported, false);
   assert.throws(() => webViewProvider(dump('Current WebView package is null')), /WebView version/);
+});
+
+test('the window in front is read from the focus lines', () => {
+  // From the second CI run, when Back had left the app in front.
+  const front = focusedWindow([
+    '  mCurrentFocus=Window{6a3caa0 u0 org.myriviandata.app.dev/org.myriviandata.app.MainActivity}',
+    '  mFocusedApp=ActivityRecord{9fe4c11 u0 org.myriviandata.app.dev/org.myriviandata.app.MainActivity t7}',
+    '      mLastFocusedRootTask=Task{a66c412 #7 type=standard A=10209:org.myriviandata.app.dev}',
+    '    mFocusedWindow=Window{6a3caa0 u0 org.myriviandata.app.dev/org.myriviandata.app.MainActivity}', '  mTopFocusedDisplayId=0'].join('\n'));
+  assert.deepEqual(front, { title: `${id}/org.myriviandata.app.MainActivity`, package: id });
+  // Window names from the same run: a system window belongs to no app.
+  assert.deepEqual(focusedWindow('  mCurrentFocus=Window{df8dd0c u0 NotificationShade}\r\n'), { title: 'NotificationShade', package: '' });
+  assert.equal(focusedWindow('  mCurrentFocus=null\n  mFocusedApp=null\n'), undefined);
+  assert.equal(focusedWindow(''), undefined);
+});
+
+// `cmd package resolve-activity --brief`: this layout is from knowledge. The run's device
+// log names the packages and the two stand-ins' activities.
+test('a stand-in home activity is told apart from the real home screen', () => {
+  const answer = component => homeActivity(`priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true\n${component}\n`);
+  assert.deepEqual(answer('com.google.android.apps.nexuslauncher/.NexusLauncherActivity'),
+    { component: 'com.google.android.apps.nexuslauncher/.NexusLauncherActivity', package: 'com.google.android.apps.nexuslauncher', standIn: false });
+  for (const component of ['com.google.android.googlesdksetup/.DefaultActivity', 'com.android.settings/.FallbackHome', 'com.android.settings/com.android.settings.FallbackHome', 'android/com.android.internal.app.ResolverActivity']) {
+    assert.equal(answer(component).standIn, true, component);
+  }
+  assert.throws(() => homeActivity('No activity found\n'), /home activity: No activity found/);
 });
 
 // `aapt2 dump badging FILE.apk`. In the run it gave version 1.0 and MainActivity only, not its alias.

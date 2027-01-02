@@ -2,7 +2,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, statfsSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { acceptedRevisions, centreOf, containsText, findApk, hasText, MINIMUM_WEBVIEW, packageFacts, parseBadging, parseScreen, readsAcross, relevantLog,
+import { acceptedRevisions, centreOf, containsText, findApk, focusedWindow, hasText, homeActivity, MINIMUM_WEBVIEW, packageFacts, parseBadging, parseScreen, readsAcross, relevantLog,
   SAMPLE_VEHICLE, sampleShown, sampleText, SIGN_IN, smokeOptions, visibleText, webViewProvider } from './lib/android-smoke.mjs';
 import { main, root, run } from './lib/process.mjs';
 
@@ -178,6 +178,38 @@ function open(entry) {
   if (/^\s*(?:Error|Exception|java\.)/m.test(said)) throw new Error(`The launcher entry ${entry} did not start: ${said.trim()}`);
 }
 
+const HOME = '-a android.intent.action.MAIN -c android.intent.category.HOME';
+const findHome = () => homeActivity(shell(`cmd package resolve-activity --brief ${HOME} 2>&1; true`));
+const inFront = () => focusedWindow(shell('dumpsys window'));
+const setupFlags = () => `user_setup_complete=${shell('settings get secure user_setup_complete').trim()} device_provisioned=${shell('settings get global device_provisioned').trim()}`;
+
+/**
+ * Back can only leave the app if a home screen is behind it. A new emulator is still
+ * running its own setup when it reports that it has started, and an app opened before
+ * that ends can keep the home screen from starting at all, as a CI run showed.
+ */
+async function showHomeScreen() {
+  console.log(`  setup before: ${setupFlags()}`);
+  // Only the emulator this script started: a person's device keeps its settings.
+  if (emulator) {
+    for (const line of ['settings put secure user_setup_complete 1', 'settings put global device_provisioned 1']) shell(line, { say: true });
+    console.log(`  setup after: ${setupFlags()}`);
+  }
+  let seen = '';
+  const { home, front } = await until('the home screen in front', () => {
+    const home = findHome();
+    const front = inFront();
+    const now = `home activity ${home.component}; in front: ${front?.title ?? '(no window)'}`;
+    if (now !== seen) console.log(`  ${now}`);
+    seen = now;
+    if (home.standIn) throw new Error(`The device is still setting up: ${now}`);
+    if (front?.package === home.package) return { home, front };
+    shell(`am start ${HOME} 2>&1`);
+    throw new Error(`Not in front yet: ${now}`);
+  }, 180);
+  console.log(`  home screen: ${home.package}, window ${front.title}`);
+}
+
 function newestBuildTool(name) {
   const base = path.join(sdk, 'build-tools');
   const versions = existsSync(base) ? readdirSync(base).sort((left, right) => left.localeCompare(right, undefined, { numeric: true })) : [];
@@ -281,6 +313,7 @@ function diagnose(error, directory) {
   }
   save('activities.txt', () => shell('dumpsys activity activities'));
   save('window-focus.txt', () => shell('dumpsys window').split('\n').filter(line => /focus/i.test(line)).join('\n'));
+  console.error(`\n${save('setup.txt', () => `Setup: ${setupFlags()}\nHome activity: ${shell(`cmd package resolve-activity --brief ${HOME} 2>&1; true`).trim()}\nIn front: ${inFront()?.title ?? '(no window)'}`)}`);
   console.error(`\n${save('webview.txt', () => shell('dumpsys webviewupdate').trim())}`);
   console.error(`\nDiagnostics written to ${directory}`);
 }
@@ -321,6 +354,8 @@ async function smoke(apk) {
     console.log(`  ${runAs}`);
     if (runAs.includes('uid=') || !/^run-as: .*not debuggable/m.test(runAs)) throw new Error(`run-as was not refused as for a package that is not debuggable: ${runAs || '(no answer)'}`);
   }, 'install, not debuggable, no backup, INTERNET as the only Android permission');
+
+  await step('show the home screen', showHomeScreen);
 
   await step('open the sample entry', async () => {
     try { shell('logcat -c'); } catch { /* A longer log is only less handy. */ }
@@ -411,7 +446,12 @@ async function smoke(apk) {
     const pid = runningId();
     const before = await look('the sign-in form', nodes => centreOf(nodes, SIGN_IN) && visibleText(nodes).join('\n'), { toward: 'up' });
     shell('input keyevent KEYCODE_BACK', { say: true });
-    await until('another app in front', () => screen().every(node => node.package !== id), 60);
+    const other = await until('another app in front', () => {
+      const front = inFront();
+      if (!front?.package || front.package === id) throw new Error(`In front: ${front?.title ?? '(no window)'}`);
+      return screen().every(node => node.package !== id) && front.title;
+    }, 60);
+    console.log(`  in front after Back: ${other}`);
     expectSameProcess(pid, 'after Back');
     open(MAIN_ENTRY);
     await look('the same screen as before Back', nodes => visibleText(nodes).join('\n') === before);
