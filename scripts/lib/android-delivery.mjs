@@ -150,9 +150,11 @@ export function startHere({ version, revision, channel, apk, certificate, apache
     `Signer certificate SHA-256: ${certificate}`, '',
     `1. Check ${apk} against SHA256SUMS before installing.`,
     '2. Copy the APK to an Android 7.0 or newer device and open it in the Files app.',
-    '3. Allow that one app to install unknown apps, choose Install, then turn the permission off again.',
+    '3. Android 8.0 or newer: allow that one app to install unknown apps, choose Install, then turn the permission off again.',
+    '   Android 7: one switch, Unknown sources in the security settings, covers every app. Turn it on, install, then turn it off again.',
     `4. Open ${labels.account} and sign in, or open ${labels.sample} for fictional vehicles.`, '',
-    'The app needs Android System WebView 116 or newer and says so if it is older.',
+    'The app needs Android System WebView (or Chrome) 116 or newer. If it asks for a newer WebView,',
+    'says that it has not started or stays blank, update both from your app store.',
     'Passwords are never saved. Remember sign-in is optional and uses Android Keystore.',
     channel === 'release'
       ? 'Install only when the signer certificate matches the fingerprint published by the maintainer through a separate trusted channel.'

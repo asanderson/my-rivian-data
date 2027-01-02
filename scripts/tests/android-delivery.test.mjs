@@ -250,6 +250,11 @@ test('the bundle note names the launcher entries of its channel and never calls 
   for (const text of [development, release]) {
     assert.match(text, /Unofficial and unaffiliated with Rivian\. Real-account compatibility is unverified/);
     assert.doesNotMatch(text, /tested|emulator/i);
+    // Android 7 has one switch for all apps; the permission for one app came with Android 8.
+    assert.match(text, /Android 8\.0 or newer: allow that one app .* turn the permission off again/);
+    assert.match(text, /Android 7: one switch, Unknown sources .* turn it off again/);
+    // A WebView can be too old to run the code that asks for a newer one.
+    assert.match(text, /WebView \(or Chrome\) 116 or newer\. If it asks for a newer WebView,\nsays that it has not started or stays blank, update/);
   }
 });
 
