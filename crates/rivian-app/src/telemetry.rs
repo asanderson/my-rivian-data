@@ -36,9 +36,9 @@ impl<H> AppService<H> {
                     .map_err(ServiceError::from_upstream)
             },
             || telemetry.stop(),
+            || async { json!(telemetry.snapshot().await) },
         )
-        .await?;
-        Ok(json!(telemetry.snapshot().await))
+        .await
     }
 
     /// Every stream start on this service takes its turn here. A start that was
@@ -46,27 +46,35 @@ impl<H> AppService<H> {
     /// begins, so that cleanup can never stop a newer request's stream. Only
     /// starts wait: a stop or a suspension takes effect at once. Ending the
     /// local session cancels the requests of a start that holds the turn.
-    pub(crate) async fn start_in_turn<C, CF, S, SF, T, TF>(
+    /// `snapshot` is read before the turn ends, so a successful start never
+    /// describes the stream of the next one.
+    pub(crate) async fn start_in_turn<C, CF, S, SF, T, TF, R, RF>(
         &self,
         admission: Admission,
         credentials: CF,
         start: S,
         stop: T,
-    ) -> Result<(), ServiceError>
+        snapshot: R,
+    ) -> Result<RF::Output, ServiceError>
     where
         CF: Future<Output = Result<C, ServiceError>>,
         S: FnOnce(C) -> SF,
         SF: Future<Output = Result<(), ServiceError>>,
         T: FnOnce() -> TF,
         TF: Future<Output = ()>,
+        R: FnOnce() -> RF,
+        RF: Future,
     {
         let _turn = self.inner.starts.lock().await;
-        // Checked after the wait, so nothing is fetched for a hidden interface.
-        if self.suspended()? {
+        // Checked after the wait, so nothing is fetched for a session that has
+        // ended or a hidden interface. An ended session is reported first.
+        self.still_open(admission)?;
+        if self.suspended_since(admission)? || self.suspended()? {
             return Err(telemetry_suspended());
         }
         self.guarded_start(admission, credentials, start, stop)
-            .await
+            .await?;
+        Ok(snapshot().await)
     }
 
     /// The order every stream start follows. The caller supplies the I/O, so

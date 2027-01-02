@@ -42,20 +42,39 @@ fn authorized_admission_carries_the_native_account_generation() {
 /// data was checked. It cannot fail while both happen under one lock.
 #[test]
 fn a_session_replaced_during_authorization_never_lends_its_admission() {
+    const REPLACEMENTS_SEEN: usize = 2_000;
+    /// Ends the other thread however this one finishes.
+    struct Done<'a>(&'a AtomicBool);
+    impl Drop for Done<'_> {
+        fn drop(&mut self) {
+            self.0.store(true, Ordering::SeqCst);
+        }
+    }
+
     let service = AppService::<u64>::demo();
     service.open_session(1).unwrap();
+    let done = AtomicBool::new(false);
+    let mut replacements = 0;
     std::thread::scope(|scope| {
         let opener = scope.spawn(|| {
             // Each session carries its own number, which is also its identity.
-            for number in 2..=50_000 {
+            let mut number = 1;
+            while !done.load(Ordering::SeqCst) {
+                number += 1;
                 service.open_session(number).unwrap();
             }
         });
-        while !opener.is_finished() {
+        let _done = Done(&done);
+        let mut last = 1;
+        // The opener runs until enough replacements were seen from here.
+        while replacements < REPLACEMENTS_SEEN && !opener.is_finished() {
             let (_, admission, checked) = service.authorize(|number| Ok(*number)).unwrap();
             assert_eq!(admission.session, checked);
+            replacements += usize::from(checked != last);
+            last = checked;
         }
     });
+    assert_eq!(replacements, REPLACEMENTS_SEEN);
 }
 
 const HOUR: Duration = Duration::from_secs(3600);

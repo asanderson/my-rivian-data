@@ -50,6 +50,7 @@ async fn start(
             async { stream.fetch(name) },
             |()| async { stream.start(name) },
             || async { stream.stop(name) },
+            || ready(()),
         )
         .await
 }
@@ -136,6 +137,7 @@ async fn a_resume_does_not_rescue_a_start_that_was_suspended_in_flight() {
         },
         |()| async { stream.start("a") },
         || async { stream.stop("a") },
+        || ready(()),
     );
     assert_suspended(during_fetch.await);
     assert_eq!(stream.log(), ["fetch a"]);
@@ -149,6 +151,7 @@ async fn a_resume_does_not_rescue_a_start_that_was_suspended_in_flight() {
             stream.start("b")
         },
         || async { stream.stop("b") },
+        || ready(()),
     );
     assert_suspended(during_start.await);
     assert_eq!(stream.log()[1..], ["fetch b", "start b", "stop by b"]);
@@ -180,6 +183,7 @@ async fn an_older_starts_cleanup_never_stops_a_newer_requests_stream() {
             started
         },
         || async { stream.stop("older") },
+        || ready(()),
     );
     let newer = async {
         newer_may_begin.await.unwrap();
@@ -223,6 +227,94 @@ async fn a_start_waiting_for_its_turn_sees_a_suspension_before_it_fetches() {
     drop(turn);
     assert_suspended(waiting.await);
     assert!(stream.log().is_empty());
+}
+
+#[tokio::test]
+async fn a_start_whose_authority_lapsed_while_it_waited_fetches_nothing() {
+    enum Lapse {
+        HideAndShow,
+        Close,
+        CloseWhileHidden,
+        Replace,
+        Expire,
+    }
+    for (lapse, code) in [
+        (Lapse::HideAndShow, "telemetry_suspended"),
+        (Lapse::Close, "session_required"),
+        // An ended session comes before a hidden interface, as everywhere else.
+        (Lapse::CloseWhileHidden, "session_required"),
+        (Lapse::Replace, "session_required"),
+        (Lapse::Expire, "session_required"),
+    ] {
+        let service = AppService::<()>::live_session_only().with_wall_clock_limits();
+        let stream = FakeStream::default();
+        let admission = open(&service, ());
+        let (finish, finishing) = oneshot::channel();
+        let ahead = service.start_in_turn(
+            admission,
+            async { stream.fetch("ahead") },
+            |()| async {
+                finishing.await.unwrap();
+                stream.start("ahead")
+            },
+            || async { stream.stop("ahead") },
+            || ready(()),
+        );
+        let mut ahead = std::pin::pin!(ahead);
+        let mut waiting = std::pin::pin!(start(&service, admission, &stream, "waiting"));
+        tokio::select! {
+            biased;
+            _ = &mut ahead => panic!("The first start is still held"),
+            _ = &mut waiting => panic!("The start did not wait for its turn"),
+            () = ready(()) => {}
+        }
+        match lapse {
+            Lapse::HideAndShow => {
+                service.suspend_telemetry().await;
+                service.resume_telemetry().await;
+            }
+            Lapse::Close => service.close_session(admission).unwrap(),
+            Lapse::CloseWhileHidden => {
+                service.suspend_telemetry().await;
+                service.close_session(admission).unwrap();
+            }
+            Lapse::Replace => {
+                open(&service, ());
+            }
+            Lapse::Expire => {
+                let mut state = service.lock().unwrap();
+                state.session.as_mut().unwrap().last_used.wall -= SESSION_IDLE;
+            }
+        }
+        finish.send(()).unwrap();
+        let (_, waited) = tokio::join!(ahead, waiting);
+        assert_eq!(waited.unwrap_err().code(), code);
+        assert!(!stream.log().iter().any(|entry| entry.ends_with("waiting")));
+    }
+}
+
+#[tokio::test]
+async fn a_start_describes_its_own_stream_not_the_next_one() {
+    let service = AppService::<()>::live_session_only();
+    let stream = FakeStream::default();
+    let admission = open(&service, ());
+    let first = service.start_in_turn(
+        admission,
+        async { stream.fetch("first") },
+        |()| async { stream.start("first") },
+        || async { stream.stop("first") },
+        || async {
+            // Let the next start run as far as it can before the read.
+            for _ in 0..50 {
+                tokio::task::yield_now().await;
+            }
+            stream.current()
+        },
+    );
+    let (first, next) = tokio::join!(first, start(&service, admission, &stream, "next"));
+    assert_eq!(first.unwrap(), Some("first"));
+    next.unwrap();
+    assert_eq!(stream.current(), Some("next"));
 }
 
 /// The suspension's own stop must not reach a stream started after the resume.

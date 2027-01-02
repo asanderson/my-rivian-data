@@ -140,8 +140,8 @@ impl Moment {
     }
 }
 
-/// The time that counts against a session limit: the longer of the two
-/// measurements, so either clock can end the session. `wall` is absent when
+/// The time that counts against a session or confirmation limit: the longer of
+/// the two measurements, so either clock can end it. `wall` is absent when
 /// the host did not ask for it or the wall clock has moved backwards.
 fn elapsed(monotonic: Duration, wall: Option<Duration>) -> Duration {
     wall.map_or(monotonic, |wall| wall.max(monotonic))
@@ -224,8 +224,8 @@ impl<H> AppService<H> {
         }
     }
 
-    /// Also measure the session limits with the wall clock, for a host whose
-    /// device can sleep while the process stays alive. A limit has passed when
+    /// Also measure the session limits and the two minutes of a command
+    /// confirmation with the wall clock, for a host whose device can sleep while the process stays alive. A limit has passed when
     /// either clock says so; a wall clock that moved backwards is ignored. It
     /// applies to every clone of this service and cannot be turned off again.
     pub fn with_wall_clock_limits(self) -> Self {

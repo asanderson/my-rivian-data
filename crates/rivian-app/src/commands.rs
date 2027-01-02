@@ -1,10 +1,23 @@
 //! Reviewed-document admission and confirmed vehicle changes.
 
-use super::{Admission, AppService, ErrorKind, ServiceError, random_secret};
+use super::{Admission, AppService, ErrorKind, Moment, ServiceError, Session, random_secret};
+use crate::confirmations::Confirmations;
 use serde_json::{Value, json};
-use std::time::Instant;
 
 impl<H> AppService<H> {
+    /// The session's confirmations without those that have expired by the
+    /// limits this service applies. Every issue and every use goes through it.
+    pub(crate) fn current_confirmations<'a>(
+        &self,
+        session: &'a mut Session<H>,
+        now: Moment,
+    ) -> &'a mut Confirmations {
+        session
+            .confirmations
+            .drop_older(|issued| self.between(issued, now));
+        &mut session.confirmations
+    }
+
     /// Resolve an exact reviewed document to an existing fixed operation.
     pub fn admit_document(
         &self,
@@ -56,12 +69,13 @@ impl<H> AppService<H> {
             .as_mut()
             .filter(|session| session.id == admission.session)
             .ok_or_else(ServiceError::unauthorized)?;
-        if !session.confirmations.issue(
+        let now = Moment::now();
+        if !self.current_confirmations(session, now).issue(
             id.clone(),
             operation_id.to_owned(),
             variables.clone(),
             epoch,
-            Instant::now(),
+            now.monotonic,
         ) {
             return Err(ServiceError::new(
                 ErrorKind::RateLimited,
@@ -86,13 +100,14 @@ impl<H> AppService<H> {
         }
         let ticket = {
             let mut state = self.lock()?;
-            state
+            let session = state
                 .session
                 .as_mut()
                 .filter(|session| session.id == admission.session)
-                .ok_or_else(ServiceError::unauthorized)?
-                .confirmations
-                .consume(confirmation_id, epoch, Instant::now())
+                .ok_or_else(ServiceError::unauthorized)?;
+            let now = Moment::now();
+            self.current_confirmations(session, now)
+                .consume(confirmation_id, epoch, now.monotonic)
                 .ok_or(ServiceError::new(
                     ErrorKind::Invalid,
                     "confirmation_expired",

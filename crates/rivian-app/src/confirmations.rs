@@ -1,6 +1,9 @@
 //! One-use, short-lived approval records bound to the native account generation.
+use crate::Moment;
 use serde_json::Value;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
+
+const LIFETIME: Duration = Duration::from_secs(120);
 
 pub(crate) struct Confirmation {
     pub id: String,
@@ -8,6 +11,8 @@ pub(crate) struct Confirmation {
     pub variables: Value,
     pub epoch: u64,
     pub expires: Instant,
+    /// When the change was approved, on both clocks. See `drop_older`.
+    issued: Moment,
 }
 #[derive(Default)]
 pub(crate) struct Confirmations(Vec<Confirmation>);
@@ -29,7 +34,11 @@ impl Confirmations {
             operation_id,
             variables,
             epoch,
-            expires: now + Duration::from_secs(120),
+            expires: now + LIFETIME,
+            issued: Moment {
+                monotonic: now,
+                wall: SystemTime::now(),
+            },
         });
         true
     }
@@ -37,6 +46,15 @@ impl Confirmations {
         let index = self.0.iter().position(|ticket| ticket.id == id)?;
         let ticket = self.0.remove(index);
         (ticket.epoch == epoch && ticket.expires > now).then_some(ticket)
+    }
+    /// Drop every approval that has reached its two minutes by the caller's
+    /// measure of age, which may also count the time a device was asleep.
+    pub fn drop_older(&mut self, age: impl Fn(Moment) -> Duration) {
+        self.0.retain(|ticket| age(ticket.issued) < LIFETIME);
+    }
+    #[cfg(test)]
+    pub fn issued_mut(&mut self) -> impl Iterator<Item = &mut Moment> {
+        self.0.iter_mut().map(|ticket| &mut ticket.issued)
     }
     pub fn forget_epoch(&mut self, epoch: u64) {
         self.0.retain(|ticket| ticket.epoch != epoch);
