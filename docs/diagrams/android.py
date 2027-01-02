@@ -27,7 +27,7 @@ def context():
     d.arrow([(820, 705), (820, 1045)])
     d.text(850, 995, "Verified TLS", size=16)
     d.arrow([(1050, 1045), (1050, 705)])
-    d.box(40, 1045, 570, 240, "Two launcher entries", "Development builds, the only ones offered so far:\nMy Rivian Data Dev: Rivian account access.\nMy Rivian Data Dev (Sample): fictional vehicles only.\nRelease-channel names leave out “Dev”.\nThe entry fixes the mode when the app starts.\nSample mode accepts no credentials.", fill=AMBER)
+    d.box(40, 1045, 570, 240, "Two launcher entries", "Development builds (no release candidate exists):\nMy Rivian Data Dev: Rivian account access.\nMy Rivian Data Dev (Sample): fictional vehicles only.\nRelease-channel names leave out “Dev”.\nThe entry fixes the mode when the app starts.\nSample mode accepts no credentials.", fill=AMBER)
     d.footer("Never observed: a real Rivian account or vehicle, a physical device, remembered sign-in, live updates or a release candidate.")
     return d.save()
 
@@ -74,7 +74,7 @@ def dataflow():
 
 
 def build_pipeline():
-    d = Diagram("android-build-pipeline.png", "Android build and delivery", "One source revision with locked dependencies produces the interface, the native core and a signed APK.", height=1490, kicker=KICKER)
+    d = Diagram("android-build-pipeline.png", "Android build and delivery", "One source revision with locked dependencies produces the interface, the native core and a signed APK.", height=1540, kicker=KICKER)
     d.text(40, 162, "1  SHARED SOURCES", size=16, bold=True)
     d.box(40, 205, 335, 240, "Locked dependencies", "Cargo.lock, mobile/Cargo.lock\nui and mobile npm locks\nGradle locks + SHA-256 sums\nPinned Rust and Android plugin\nOfficial Gradle wrapper, pinned;\nCI compares it with Gradle’s\npublished checksums", fill=BLUE)
     d.box(435, 205, 330, 240, "Shared Rust + WASM", "rivian-core, rivian-api,\nrivian-app: same crates as\nthe desktop host.\nWASM validation module.", fill=GREEN)
@@ -95,32 +95,32 @@ def build_pipeline():
     d.arrow([(570, 972), (630, 972)])
     d.text(40, 1129, "Observed in GitHub Actions: this build on a clean runner; the smoke test on an Android 15 emulator, no account.", size=17)
     d.box(40, 1175, 1120, 115, "Release candidates · none exist, and the Android release workflow has never run", "Design: started by hand in a protected environment; fails before building if a signing input is missing;\nsigns the checksum manifest; publishes nothing. There is no maintainer key yet.", fill=AMBER, dashed=True)
-    d.box(40, 1310, 1120, 90, "Nothing is published", "No store upload, tag or release. A checksum detects changes; only a known signer certificate identifies a publisher.", fill=AMBER, dashed=True)
+    d.box(40, 1310, 1120, 140, "Nothing is published", "No store upload, tag or release.\nA matching checksum shows only that a file is the one the bundle’s own unsigned list describes.\nOnly a signer certificate whose fingerprint you got another way identifies a publisher.", fill=AMBER, dashed=True)
     d.footer("Never observed: a physical device, a real Rivian account, or a release candidate.")
     return d.save()
 
 
 def installation():
-    d = Diagram("android-installation.png", "Install and start on Android", "You need a GitHub account to download the app. A computer is the practical way to check it.", height=1415, kicker=KICKER)
+    d = Diagram("android-installation.png", "Install and start on Android", "You need a GitHub account to download the app. A computer is the practical way to check it.", height=1515, kicker=KICKER)
     d.text(40, 162, "INSTALL", size=16, bold=True)
-    d.box(40, 205, 335, 265, "1  Get the bundle", "Sign in to GitHub. Download\nthe Android artifact from a\nsuccessful Actions run; it is\nkept for 7 days.\nExtract the ZIP. It holds the\nAPK, START-HERE.txt,\nchecksums, notices and source.", fill=BLUE)
-    d.box(435, 205, 330, 265, "2  Check the file", "On a computer, compare the\nAPK’s SHA-256 with\nSHA256SUMS. Then copy the\nAPK to your device.\nSTART-HERE.txt shows the\nsigner digest; it is a throwaway\nkey and names no publisher.", fill=GREEN)
-    d.box(825, 205, 335, 265, "3  Allow this install", "Open the APK on the device.\nAndroid 8 or newer: allow\ninstalls from that one app\n(Files or browser).\nAndroid 7: turn on Unknown\nsources, for all apps.\nOn both: choose Install, then\nturn the permission off again.", fill=AMBER)
-    d.arrow([(375, 337), (435, 337)])
-    d.arrow([(765, 337), (825, 337)])
+    d.box(40, 205, 335, 290, "1  Get the bundle", "Sign in to GitHub. Open a\nsuccessful Actions run on the\nmain branch that a push\nstarted, not a pull request’s.\nIf it has an Android artifact\n(kept for 7 days), download it\nand extract the ZIP: APK,\nSTART-HERE.txt, checksums,\nnotices and source.", fill=BLUE)
+    d.box(435, 205, 330, 290, "2  Check the file", "On a computer, compare the\nAPK’s SHA-256 with\nSHA256SUMS. Then copy the\nAPK to your device.\nSTART-HERE.txt shows the\nsigner digest; it is a throwaway\nkey and names no publisher.", fill=GREEN)
+    d.box(825, 205, 335, 290, "3  Allow this install", "Open the APK on the device.\nAndroid 8 or newer: allow\ninstalls from that one app\n(Files or browser).\nAndroid 7: turn on Unknown\nsources, for all apps.\nOn both: choose Install, then\nturn the permission off again.", fill=AMBER)
+    d.arrow([(375, 350), (435, 350)])
+    d.arrow([(765, 350), (825, 350)])
 
-    d.text(40, 517, "START", size=16, bold=True)
-    d.box(40, 560, 335, 240, "4  Open the app", "My Rivian Data Dev:\nyour Rivian account.\nMy Rivian Data Dev (Sample):\nfictional vehicles, no sign-in.\nNo terminal, browser page\nor launch link.", fill=BLUE)
-    d.box(435, 560, 330, 240, "5  Sign in", "Using the Sample entry?\nSkip this step.\nEnter your Rivian email and\npassword; complete verification\nif asked. Passwords are never\nsaved. Remember sign-in is\noptional.", fill=GREEN)
-    d.box(825, 560, 335, 240, "6  Use your data", "Choose a vehicle. Overview,\nCharging, Vehicle health and\nLocation. Start live updates\nif you want them; they stop\nwhen you leave the app.\nDeveloper tools are separate.", fill=BLUE)
-    d.arrow([(375, 680), (435, 680)])
-    d.arrow([(765, 680), (825, 680)])
+    d.text(40, 542, "START", size=16, bold=True)
+    d.box(40, 585, 335, 240, "4  Open the app", "My Rivian Data Dev:\nyour Rivian account.\nMy Rivian Data Dev (Sample):\nfictional vehicles, no sign-in.\nNo terminal, browser page\nor launch link.", fill=BLUE)
+    d.box(435, 585, 330, 240, "5  Sign in", "Using the Sample entry?\nSkip this step.\nEnter your Rivian email and\npassword; complete verification\nif asked. Passwords are never\nsaved. Remember sign-in is\noptional.", fill=GREEN)
+    d.box(825, 585, 335, 240, "6  Use your data", "Choose a vehicle. Overview,\nCharging, Vehicle health and\nLocation. Start live updates\nif you want them; they stop\nwhen you leave the app.\nDeveloper tools are separate.", fill=BLUE)
+    d.arrow([(375, 705), (435, 705)])
+    d.arrow([(765, 705), (825, 705)])
 
-    d.text(40, 847, "KEEP, UPDATE OR REMOVE", size=16, bold=True)
-    d.box(40, 890, 530, 215, "Update", "Android updates the app only if the new APK has\nthe same signing key and no lower version code.\nEach GitHub Actions run makes a new key, so\nuninstall the earlier development build first.\nUninstalling also removes remembered sign-in.\nThere is no automatic updater.", fill=GREEN)
-    d.box(630, 890, 530, 215, "Finish or remove", "Disconnect account and End session try to\nremove a remembered sign-in, and tell you if\nthat fails. Close app keeps it.\nUninstall removes the app and the data it\nstored on the device.", fill=BLUE)
-    d.box(40, 1140, 1120, 190, "Limits", "Only development builds are offered. They identify no publisher and install as a separate app, named “Dev”.\nThere is no release candidate yet, and no published signer digest to compare with.\nNeeds Android 7.0 or newer and Android System WebView 116 or newer.\nIf the app asks for a newer WebView or does not start, update Android System WebView.\nInstalled and opened only on an Android 15 emulator so far, without a Rivian account.", fill=AMBER, dashed=True)
-    d.footer("Not yet tried: these steps by a person, a physical device, a real Rivian account, live updates, remembered sign-in. No app store listing.")
+    d.text(40, 872, "KEEP, UPDATE OR REMOVE", size=16, bold=True)
+    d.box(40, 915, 530, 215, "Update", "Android updates the app only if the new APK has\nthe same signing key and no lower version code.\nEach GitHub Actions run makes a new key, so\nuninstall the earlier development build first.\nUninstalling also removes remembered sign-in.\nThere is no store listing or automatic updater.", fill=GREEN)
+    d.box(630, 915, 530, 215, "Finish or remove", "Disconnect account and End session try to\nremove a remembered sign-in, and tell you if\nthat fails. Close app keeps it.\nUninstall removes the app and the data it\nstored on the device.", fill=BLUE)
+    d.box(40, 1165, 1120, 265, "Limits", "There are only development builds. They identify no publisher and install as a separate app, named “Dev”.\nThere is no release candidate yet, and no published signer digest to compare with.\nNeeds Android 7.0 or newer and Android System WebView 116 or newer.\nIf the app asks for a newer WebView or does not start, update Android System WebView.\nInstalled and opened only on an Android 15 emulator so far, without a Rivian account.\nThis app’s developer is not registered with Google. Google will require that for all apps on certified devices with\nAndroid 8 or newer: announced for 2027, no date for APKs installed by hand. Installing then needs Google’s one-time\nsetup for unverified developers, with a one-day wait, or a computer with adb. (Google’s pages, 2 January 2027)", fill=AMBER, dashed=True)
+    d.footer("Not yet tried: these steps by a person, a physical device, a real Rivian account, live updates, remembered sign-in, Google’s developer verification.")
     return d.save()
 
 
