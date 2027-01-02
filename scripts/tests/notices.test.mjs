@@ -8,6 +8,7 @@ import { collect, collectNpm, declaredLicense, lockedNpmPackages, lockedRegistry
 import { ANDROID_HINTS, noticesIndex } from '../lib/android-notices.mjs';
 import { collectRustLibrary, desktopIndex } from '../lib/desktop-notices.mjs';
 import { root } from '../lib/process.mjs';
+import { pinnedToolchain } from '../lib/toolchain-pin.mjs';
 
 const hints = ANDROID_HINTS;
 
@@ -148,7 +149,7 @@ test('the checked-in index lists every package in both mobile locks and says wha
   assert.match(header, /every package in `mobile\/package-lock\.json`/);
   assert.match(header, /not linked into an APK/);
   assert.match(header, /does not cover the libraries that Gradle resolves/);
-  assert.match(header, /does not check that list against the interface's lock/);
+  assert.match(header, /that index is generated and checked by `scripts\/notices\.mjs`/);
   assert.doesNotMatch(header, /broader than the code linked/);
 });
 
@@ -254,6 +255,32 @@ test('the desktop index is checked from the locks, registry sources and retained
     rmSync(path.join(work, 'docs/dependency-licenses/npm-runtime-2.0.0'), { recursive: true });
     assert.throws(generate, /npm-runtime-2\.0\.0 are not checked in\. Run: node scripts\/notices\.mjs/);
   });
+});
+
+test('the checked-in desktop index lists every package in both desktop locks and the pinned Rust library', () => {
+  const index = readFileSync(path.join(root, 'docs/THIRD-PARTY-NOTICES.md'), 'utf8');
+  const crates = lockedRegistryPackages(readFileSync(path.join(root, 'Cargo.lock'), 'utf8'));
+  const packages = lockedNpmPackages(readFileSync(path.join(root, 'ui/package-lock.json'), 'utf8'));
+  const toolchain = pinnedToolchain(root);
+  for (const row of crates) assert.ok(index.includes(`\n| ${row.name} | ${row.version} | `), row.name);
+  assert.ok(index.includes(`\n| Rust standard library | ${toolchain} | `));
+  assert.equal(index.match(/^\| (?!Component|---)/gm).length, crates.length + packages.length + 1);
+  // The header's claims: runtime packages have notices, and only build packages go without.
+  const lines = index.split('\n');
+  for (const row of packages) {
+    const line = lines.find(text => text.startsWith(`| npm: ${row.name} | ${row.version} | ${row.license} | `));
+    assert.ok(line, row.name);
+    if (!row.dev) assert.ok(line.includes('[files]'), row.name);
+    if (line.includes('none retained')) assert.ok(row.dev && row.platforms, row.name);
+  }
+  for (const [, directory] of index.matchAll(/\]\(dependency-licenses\/([^)]+)\/\)/g)) {
+    assert.ok(readdirSync(path.join(root, 'docs/dependency-licenses', directory)).length > 0, directory);
+  }
+  const header = index.slice(0, index.indexOf('\n| ')).replace(/\s+/g, ' ');
+  assert.match(header, /every registry package in `Cargo\.lock`/);
+  assert.match(header, /every package in `ui\/package-lock\.json`/);
+  assert.match(header, /not linked into a desktop executable/);
+  assert.ok(header.includes(`\`dependency-licenses/rust-${toolchain}/\``));
 });
 
 test('both generators reject an unknown argument', () => {
