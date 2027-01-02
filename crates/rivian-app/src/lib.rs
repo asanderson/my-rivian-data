@@ -24,6 +24,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
+use tokio::sync::Mutex as AsyncMutex;
 
 pub const SESSION_IDLE: Duration = Duration::from_secs(3600);
 pub const SESSION_LIFETIME: Duration = Duration::from_secs(8 * 3600);
@@ -52,7 +53,7 @@ impl Mode {
 pub struct Admission {
     session: u64,
     epoch: Option<u64>,
-    /// Host suspensions the session had seen when the request was admitted.
+    /// Host suspensions the service had seen when the request was admitted.
     suspensions: u64,
 }
 
@@ -99,10 +100,22 @@ struct Inner<H> {
     idle: Duration,
     lifetime: Duration,
     state: Mutex<State<H>>,
+    /// Held by one stream start at a time, from fetching its credentials to
+    /// cleaning up after itself. See `start_in_turn`.
+    starts: AsyncMutex<()>,
+    /// Keeps the host's suspend and resume calls whole and in order.
+    lifecycle: AsyncMutex<()>,
 }
 
 struct State<H> {
     issued: u64,
+    /// The host has hidden the interface. This belongs to the process, so it
+    /// holds without a local session and for every session opened meanwhile.
+    suspended: bool,
+    /// Host suspensions so far. A stream start compares it with the count
+    /// recorded in its admission, which also catches a suspension that has
+    /// been resumed since.
+    suspensions: u64,
     session: Option<Session<H>>,
 }
 
@@ -112,9 +125,6 @@ struct Session<H> {
     client: Option<Arc<LiveClient>>,
     telemetry: Arc<TelemetryService>,
     confirmations: Confirmations,
-    /// Host suspensions seen by this session. A stream start compares it
-    /// with the count recorded in its admission.
-    suspensions: u64,
     created_at: Instant,
     last_used: Instant,
 }
@@ -122,14 +132,14 @@ struct Session<H> {
 impl<H> Session<H> {
     /// Authority for one request on this session and its current native
     /// account generation. The caller holds the session lock.
-    fn admission(&self) -> Admission {
+    fn admission(&self, suspensions: u64) -> Admission {
         Admission {
             session: self.id,
             epoch: self
                 .client
                 .as_ref()
                 .map(|client| client.authorization_epoch()),
-            suspensions: self.suspensions,
+            suspensions,
         }
     }
 }
@@ -175,8 +185,12 @@ impl<H> AppService<H> {
                 lifetime,
                 state: Mutex::new(State {
                     issued: 0,
+                    suspended: false,
+                    suspensions: 0,
                     session: None,
                 }),
+                starts: AsyncMutex::new(()),
+                lifecycle: AsyncMutex::new(()),
             }),
         }
     }
@@ -235,7 +249,6 @@ impl<H> AppService<H> {
             client: client.clone(),
             telemetry: Arc::new(TelemetryService::new()),
             confirmations: Confirmations::default(),
-            suspensions: 0,
             created_at: now,
             last_used: now,
         };
@@ -264,13 +277,18 @@ impl<H> AppService<H> {
         {
             state.session = None;
         }
+        let suspensions = state.suspensions;
         let session = state
             .session
             .as_mut()
             .ok_or_else(ServiceError::unauthorized)?;
         let value = check(&session.host)?;
         session.last_used = now;
-        Ok((self.info(session, now), session.admission(), value))
+        Ok((
+            self.info(session, now),
+            session.admission(suspensions),
+            value,
+        ))
     }
 
     /// Capture the local session and native account generation for one request,
@@ -280,7 +298,7 @@ impl<H> AppService<H> {
         state
             .session
             .as_ref()
-            .map(Session::admission)
+            .map(|session| session.admission(state.suspensions))
             .ok_or_else(ServiceError::unauthorized)
     }
 

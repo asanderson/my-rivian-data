@@ -12,6 +12,7 @@ rivian-core = { path = "../rivian-core" }
 serde.workspace = true
 serde_json.workspace = true
 getrandom = "0.4"
+tokio = { version = "1", features = ["sync"] }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }

@@ -1,9 +1,10 @@
 //! Selected-vehicle stream operations and the host's suspension of them.
 
 use super::{Admission, AppService, ErrorKind, ServiceError};
-use rivian_api::telemetry::ConnectionState;
+use rivian_api::telemetry::{ConnectionState, TelemetryService};
 use serde_json::{Value, json};
 use std::future::Future;
+use std::sync::Arc;
 
 fn telemetry_suspended() -> ServiceError {
     ServiceError::new(
@@ -20,7 +21,7 @@ impl<H> AppService<H> {
         vehicle_id: &str,
     ) -> Result<Value, ServiceError> {
         let (client, telemetry, epoch) = self.native(admission)?;
-        self.guarded_start(
+        self.start_in_turn(
             admission,
             async {
                 client
@@ -38,6 +39,34 @@ impl<H> AppService<H> {
         )
         .await?;
         Ok(json!(telemetry.snapshot().await))
+    }
+
+    /// Every stream start on this service takes its turn here. A start that was
+    /// suspended in flight finishes its own cleanup before the next start
+    /// begins, so that cleanup can never stop a newer request's stream. Only
+    /// starts wait: a stop or a suspension takes effect at once. Ending the
+    /// local session cancels the requests of a start that holds the turn.
+    pub(crate) async fn start_in_turn<C, CF, S, SF, T, TF>(
+        &self,
+        admission: Admission,
+        credentials: CF,
+        start: S,
+        stop: T,
+    ) -> Result<(), ServiceError>
+    where
+        CF: Future<Output = Result<C, ServiceError>>,
+        S: FnOnce(C) -> SF,
+        SF: Future<Output = Result<(), ServiceError>>,
+        T: FnOnce() -> TF,
+        TF: Future<Output = ()>,
+    {
+        let _turn = self.inner.starts.lock().await;
+        // Checked after the wait, so nothing is fetched for a hidden interface.
+        if self.suspended()? {
+            return Err(telemetry_suspended());
+        }
+        self.guarded_start(admission, credentials, start, stop)
+            .await
     }
 
     /// The order every stream start follows. The caller supplies the I/O, so
@@ -72,6 +101,11 @@ impl<H> AppService<H> {
         self.still_open(admission)
     }
 
+    /// Whether the host's interface is hidden now.
+    fn suspended(&self) -> Result<bool, ServiceError> {
+        Ok(self.lock()?.suspended)
+    }
+
     /// Whether the host suspended the interface after this request was admitted.
     fn suspended_since(&self, admission: Admission) -> Result<bool, ServiceError> {
         let state = self.lock()?;
@@ -79,7 +113,7 @@ impl<H> AppService<H> {
             .session
             .as_ref()
             .filter(|session| session.id == admission.session)
-            .map(|session| session.suspensions != admission.suspensions)
+            .map(|_| state.suspensions != admission.suspensions)
             .ok_or_else(ServiceError::unauthorized)
     }
 
@@ -120,17 +154,41 @@ impl<H> AppService<H> {
     }
 
     /// Host lifecycle hook: the interface is no longer visible, so stop the
-    /// selected-vehicle stream, including one whose start is still in flight.
-    /// Not an owner request, so it needs no admission.
+    /// selected-vehicle stream, including one whose start is still in flight,
+    /// and refuse every later start until `resume_telemetry`. Not an owner
+    /// request, so it needs no admission and no open session.
     pub async fn suspend_telemetry(&self) {
+        self.suspend_with(|telemetry| async move { telemetry.stop().await })
+            .await;
+    }
+
+    /// The caller supplies the native stop, so its order is tested without a stream.
+    pub(crate) async fn suspend_with<F: Future<Output = ()>>(
+        &self,
+        stop: impl FnOnce(Arc<TelemetryService>) -> F,
+    ) {
+        let _order = self.inner.lifecycle.lock().await;
         let telemetry = self.lock().ok().and_then(|mut state| {
-            state.session.as_mut().map(|session| {
-                session.suspensions = session.suspensions.wrapping_add(1);
-                session.telemetry.clone()
-            })
+            state.suspended = true;
+            state.suspensions = state.suspensions.wrapping_add(1);
+            state
+                .session
+                .as_ref()
+                .map(|session| session.telemetry.clone())
         });
         if let Some(telemetry) = telemetry {
-            telemetry.stop().await;
+            stop(telemetry).await;
+        }
+    }
+
+    /// Host lifecycle hook: the interface is visible again, so stream starts
+    /// are accepted again. It never starts a stream. It waits for a suspension
+    /// that is still stopping the stream, so that stop cannot reach a stream
+    /// started after the resume.
+    pub async fn resume_telemetry(&self) {
+        let _order = self.inner.lifecycle.lock().await;
+        if let Ok(mut state) = self.lock() {
+            state.suspended = false;
         }
     }
 }
