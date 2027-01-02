@@ -985,12 +985,16 @@ pub(crate) mod tests {
             generation.clone(),
             0,
         ));
+        // The worker takes this gate first, so it cannot answer before the first
+        // poll returns. Polling never takes it.
+        let held = vault.gate.lock().unwrap();
         assert!(
             write
                 .as_mut()
                 .poll(&mut Context::from_waker(Waker::noop()))
                 .is_pending()
         );
+        drop(held);
         // Leave the async result unpolled until native I/O has finished. A
         // cancellation in this handoff window must still remove the secret.
         tokio::time::timeout(Duration::from_secs(2), async {
@@ -1310,6 +1314,8 @@ pub(crate) mod tests {
         assert!(seal.read().is_err());
     }
 
+    /// A looser mode shows here only if the process umask lets the extra bits
+    /// through: 0o644 would fail this under umask 022 and pass under 077.
     #[cfg(unix)]
     #[test]
     fn only_the_owner_may_read_or_write_the_seal_file() {
