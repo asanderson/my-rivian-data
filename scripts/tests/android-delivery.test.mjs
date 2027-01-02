@@ -73,7 +73,7 @@ test('packaging refuses a debuggable, foreign, mislabelled or incomplete APK', (
 test('a release candidate must carry the release ID and the expected signer', () => {
   const release = { ...accepted, channel: 'release', badging: parseBadging(releaseText(badgingText)), manifest: parseManifest(releaseText(manifestText)) };
   assert.throws(() => assertApk(release), /requires RIVIAN_ANDROID_CERT_SHA256/);
-  assert.throws(() => assertApk({ ...release, expectedCertificate: digest.toUpperCase() }), /requires RIVIAN_ANDROID_CERT_SHA256/);
+  assert.throws(() => assertApk({ ...release, expectedCertificate: `${digest} ` }), /requires RIVIAN_ANDROID_CERT_SHA256/);
   assert.throws(() => assertApk({ ...release, expectedCertificate: other }), /not the expected release certificate/);
   assert.equal(assertApk({ ...release, expectedCertificate: digest }).labels.sample, 'My Rivian Data (Sample)');
   assert.throws(() => assertApk({ ...accepted, channel: 'release', expectedCertificate: digest }), /release builds use org\.myriviandata\.app\./);
@@ -82,6 +82,10 @@ test('a release candidate must carry the release ID and the expected signer', ()
 
 test('the expected signer is required for a release and refused for a development run', () => {
   assert.equal(expectedSigner('release', digest), digest);
+  // As keytool prints it, and in upper case without the colons.
+  const pairs = digest.toUpperCase().match(/../g).join(':');
+  for (const value of [pairs, pairs.toLowerCase(), digest.toUpperCase()]) assert.equal(expectedSigner('release', value), digest);
+  for (const value of [pairs.replace(':', ''), `${pairs}:`, `${digest}\n`, digest.slice(2)]) assert.throws(() => expectedSigner('release', value), /requires RIVIAN_ANDROID_CERT_SHA256/);
   for (const value of [undefined, '', 'x']) assert.throws(() => expectedSigner('release', value), /requires RIVIAN_ANDROID_CERT_SHA256/);
   for (const value of [undefined, '']) assert.equal(expectedSigner('development', value), undefined);
   assert.throws(() => expectedSigner('development', digest), /RIVIAN_ANDROID_CERT_SHA256 is set, but this is a development run\. Set RIVIAN_ANDROID_CHANNEL=release .* or unset/);

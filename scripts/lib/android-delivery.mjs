@@ -62,6 +62,12 @@ export function assertApk({ badging, manifest, channel, version, versionCode, ce
   return { ...facts, compileSdk: badging.compileSdk, abis: badging.abis };
 }
 
+/** A SHA-256 certificate digest as apksigner prints it. Takes either case and keytool's colon-separated pairs; undefined for anything else. */
+export function certificateDigest(value = '') {
+  const digest = (/^[0-9a-f]{2}(?::[0-9a-f]{2}){31}$/i.test(value) ? value.replaceAll(':', '') : value).toLowerCase();
+  return SHA256.test(digest) ? digest : undefined;
+}
+
 /**
  * The digest a release candidate's signer must have. A development build has a throwaway
  * key, so a digest given for one means that the channel was forgotten.
@@ -71,8 +77,9 @@ export function expectedSigner(channel, value) {
     if (value) throw new Error('RIVIAN_ANDROID_CERT_SHA256 is set, but this is a development run. Set RIVIAN_ANDROID_CHANNEL=release for a release candidate, or unset RIVIAN_ANDROID_CERT_SHA256.');
     return undefined;
   }
-  if (!SHA256.test(value ?? '')) throw new Error('Release packaging requires RIVIAN_ANDROID_CERT_SHA256, the expected signer certificate digest (64 lowercase hexadecimal digits).');
-  return value;
+  const digest = certificateDigest(value);
+  if (!digest) throw new Error('Release packaging requires RIVIAN_ANDROID_CERT_SHA256, the expected signer certificate digest (64 hexadecimal digits, or 32 pairs separated by colons as keytool prints them).');
+  return digest;
 }
 
 /**
